@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../frontend/src/xmas/creator.css">
+<dialog id="winter-dialog"></dialog>
+<script type="module">
+import {openCreator} from '../frontend/src/xmas/creator.js';
+import {souvenir} from '../frontend/src/xmas/souvenir.js';
+window.verify = async () => {
+  let attempts = [], accepted, shared, uploads = 0;
+  const dialog = document.querySelector('dialog');
+  const settings = {
+    activities:{ORNAMENT:{enabled:true}}, avatars:[{id:'avatar_cat',name:'แมว'}],
+    allowCustomWish:true, presetWishes:[], allowedVisibilities:['ANONYMOUS'],
+    requireNickname:true, requireEmployeeId:true, requireEventCode:true, allowPhotoUpload:true
+  };
+  const templates = [{type:'ORNAMENT',id:'ornament_christmas_star',name:'Star'}];
+  const api = async (path,{jsonBody}) => {
+    if(path === '/festival/verify-code') return {accessGranted:jsonBody.eventCode === 'TEST'};
+    if(path === '/uploads/avatar') { uploads++; return {avatarAsset:{id:'photo'}}; }
+    if(path !== '/releases') throw Error(path);
+    attempts.push(jsonBody);
+    if(attempts.length === 1) throw Error('retry');
+    return {ok:true,release:{...jsonBody,id:'test'}};
+  };
+  openCreator({dialog,festival:{settings,status:'OPEN'},templates,api,onSuccess:r=>accepted=r});
+  const form = dialog.querySelector('form'), fields = form.elements;
+  fields.nickname.value = 'Tester';
+  fields.employeeId.value = 'TEST-1';
+  fields.eventCode.value = 'TEST';
+  fields.wishText.value = 'สุขสันต์วันคริสต์มาส\n' + 'Happy '.repeat(28);
+  const fits = dialog.scrollWidth <= dialog.clientWidth;
+  const submit = () => form.onsubmit({preventDefault(){}});
+  const transfer = new DataTransfer();
+  const canvas = document.createElement('canvas');
+  const png = await new Promise(resolve => canvas.toBlob(resolve));
+  transfer.items.add(new File([png],'test.png',{type:'image/png'}));
+  fields.photo.files = transfer.files;
+  fields.photo.dispatchEvent(new Event('change'));
+  if(form.checkValidity()) throw Error('missing consent');
+  fields.consent.checked = true;
+  await Promise.all([submit(),submit()]);
+  if (!dialog.open || attempts.length !== 1 || accepted) throw Error('premature success');
+  await submit();
+  if (dialog.open || attempts.length !== 2 || attempts[0].idempotencyKey !== attempts[1].idempotencyKey) throw Error('retry');
+  if (uploads !== 1 || !accepted.avatarConsent || accepted.avatarAssetId !== 'photo') throw Error('upload');
+  navigator.canShare = () => true;
+  navigator.share = ({files}) => { shared = files[0]; };
+  await souvenir(accepted,'',true);
+  const image = await createImageBitmap(shared);
+  return [fits,accepted.templateId,shared.type,image.width,image.height];
+};
+</script>

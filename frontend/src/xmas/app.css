@@ -1,0 +1,135 @@
+@import "./creator.css";
+#view-xmas #xmas-heading {top:max(5.7%,calc(env(safe-area-inset-top) + 42px));pointer-events:none}
+#view-xmas #xmas-heading em {font-size:min(10vw,5.2dvh);color:#fff1cd}
+#view-xmas #xmas-heading span {margin-top:.45em;font-size:min(3vw,1.55dvh);letter-spacing:.24em}
+#view-xmas :is(.winter-tools,.winter-actions,#winter-greeting,#winter-count,#btn-xmas-admin) {
+  position:absolute;font:500 13px/1.45 system-ui,sans-serif;text-shadow:0 1px 4px #071732;
+}
+#winter-greeting {top:15%;width:90%;left:5%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:center;pointer-events:none}
+.winter-tools,.winter-actions {display:flex;align-items:center;gap:6px}
+.winter-tools {top:env(safe-area-inset-top);left:max(8px,env(safe-area-inset-left))}
+#view-xmas #btn-xmas-admin {top:env(safe-area-inset-top);right:max(6px,env(safe-area-inset-right));bottom:auto}
+#winter-count {left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));white-space:nowrap;color:#ffe4a1}
+.winter-tools button {min-height:44px;padding:0 5px}
+.winter-actions {bottom:max(1.8%,env(safe-area-inset-bottom));width:100%;justify-content:center}
+.winter-actions button,#winter-dialog:not(:has(.wc)) button {
+  border:1px solid #f8d59385;border-radius:30px;min-height:44px;background:#081b36ee;
+  padding:8px clamp(8px,1.8vw,24px);color:#fff4dc;box-shadow:0 4px 18px #00133845;
+}
+#view-xmas #winter-create,#winter-dialog #winter-save {background:linear-gradient(#fff2bf,#ecc16c);color:#442611;font-weight:750;text-shadow:none}
+#view-xmas button:disabled {filter:saturate(.35);cursor:default}
+#view-xmas button:hover:not(:disabled) {filter:brightness(1.15)}
+#winter-dialog {margin:auto;width:min(92vw,460px);max-height:90dvh;border-radius:26px;border:1px solid #e4c98d;
+  background:linear-gradient(150deg,#143657,#0a192e);color:#fff7e4;overflow:auto;text-align:center;
+  padding:28px 18px;font:15px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+#winter-dialog::backdrop {background:#020e23aa;backdrop-filter:blur(5px)}
+#winter-dialog:not(:has(.wc)) button {margin:4px}
+#winter-dialog .winter-close {position:absolute;top:4px;right:4px;width:44px;padding:0!important}
+#winter-dialog h2 {font-size:20px;color:#ffdf99;margin:0 20px 16px}
+#winter-dialog :is(blockquote,code,time,p) {display:block;margin:12px auto;white-space:pre-wrap}
+#winter-dialog code {font-size:clamp(11px,3.2vw,14px);user-select:all;color:#ffe1a0}
+#winter-dialog [name=code] {display:block;width:100%;border-radius:12px;padding:10px;background:#091832;border:1px solid #ffdf99;margin:10px auto}
+.winter-pair {display:flex;justify-content:center;gap:10px;margin:16px}
+.winter-pair img {width:76px;height:76px;object-fit:contain;border-radius:50%}
+@media (max-width:499px) {
+  #view-xmas :is(.winter-tools,.winter-actions,#winter-count) {font-size:12px;gap:3px}
+  #winter-count {left:61%}
+  .winter-actions button {padding-inline:6px}
+}
+@media(min-aspect-ratio:1/1) {
+  #view-xmas #xmas-heading {top:2%}
+  #winter-greeting {top:10.7%}
+  .winter-tools,#view-xmas #btn-xmas-admin {top:3%}
+  #winter-count {left:3%;transform:none;top:calc(3% + 46px)}
+  #view-xmas .winter-actions {font-size:15px;gap:14px}
+}
+@media(max-height:530px) {
+  #winter-greeting {display:none}
+  #view-xmas .winter-actions {font-size:12px;gap:4px;bottom:1%}
+  .winter-actions button {min-height:36px;padding:4px 10px}
+}
+
+.winter-actions small {display:block;font-size:11px;font-weight:500}
+#view-xmas #winter-fire {background:#8e2436;color:#fff7df;font-weight:700}
+#view-xmas .winter-actions button:disabled {background:#142746;color:#f2e2b7}
+@media(max-width:480px){
+  #view-xmas .winter-actions button {padding:5px 7px;font-size:12px;line-height:1.4}
+  .winter-actions small {font-size:10px}
+}
+
+body:has(#view-xmas:not(.hidden)) #toast-container {bottom:calc(82px + env(safe-area-inset-bottom))}
+#winter-dialog .wc .wc-options:not(:has(img)) {grid-template-columns:repeat(2,minmax(0,1fr))}
+
+#view-xmas :is(.winter-actions,.winter-tools,#winter-count,#x-note) {pointer-events:none}
+#view-xmas :is(.winter-actions,.winter-tools) :is(button,dialog) {pointer-events:auto}
+#view-xmas :is(.winter-tools button,#btn-xmas-admin,.winter-actions>button,#winter-count) {
+  background:rgba(15,23,42,.45);border:1px solid rgb(255 255 255 / .15);border-radius:999px;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+#view-xmas .winter-tools button {padding:0 10px}
+#view-xmas #winter-count {padding:4px 10px;top:calc(env(safe-area-inset-top) + 7px)}
+#view-xmas #winter-create:not(:disabled) {background:linear-gradient(#fff2bf,#ecc16c);color:#442611}
+#view-xmas #winter-fire:not(:disabled) {background:#932437ed}
+#view-xmas .winter-actions>button:disabled {color:#f2e2b7;background:#0f172acc}
+#view-xmas #winter-recent {
+  position:fixed;right:max(24px,env(safe-area-inset-right));top:calc(3% + 52px + env(safe-area-inset-top));
+  max-width:min(29vw,280px);min-height:36px;padding:5px 13px;
+  gap:6px;align-items:center;overflow:hidden;white-space:nowrap;color:#ffe2a0;
+  font-size:13px;box-shadow:0 3px 12px #07173224;
+}
+#winter-recent:not([hidden]) {display:flex}
+#winter-recent bdi,#winter-list bdi {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:white}
+#view-xmas #winter-list {
+  position:fixed;inset:calc(3% + 96px) 24px auto auto;margin:0;padding:8px;
+  width:min(340px,92vw);max-height:70dvh;overflow:hidden;
+  background:#091932da;color:#fff;border:1px solid #ffffff30;
+  backdrop-filter:blur(18px);border-radius:22px;box-shadow:0 12px 48px #03112766;
+}
+#winter-list[open] {display:flex;flex-direction:column}
+#winter-list::backdrop {background:#030d2233}
+#winter-list header {display:flex;align-items:center;justify-content:space-between;padding-left:12px;color:#ffe2a0}
+#winter-list>div {overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+#winter-list>div::-webkit-scrollbar {display:none}
+#view-xmas #winter-list button {
+  display:flex;align-items:center;gap:10px;width:100%;background:none;box-shadow:none;
+  padding:8px 12px;font-size:14px;min-height:44px;border:none;border-radius:14px;
+}
+#view-xmas #winter-list header button {width:44px;justify-content:center;font-size:23px}
+#view-xmas #winter-list button[data-mine=true] {background:#ecb85435}
+#view-xmas #winter-list button:is(:hover,:focus-visible) {background:#ffffff20}
+#winter-list small {flex:none;margin-left:auto;color:#ffe3a4;font-size:12px}
+@media(min-aspect-ratio:1/1) {
+  #view-xmas #winter-count {top:calc(3% + 48px)}
+}
+@media(max-width:767px) {
+  #view-xmas .winter-actions {
+    display:grid;bottom:0;grid-template-columns:auto minmax(0,1.35fr) minmax(0,1fr) auto;
+    gap:6px 4px;padding:0 max(6px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+    font-size:clamp(11px,3.3vw,14px);
+  }
+  #view-xmas .winter-actions>button {padding:5px 6px;font-size:inherit;line-height:1.3;min-height:42px;white-space:nowrap}
+  #view-xmas .winter-actions:not(:has(#winter-fire:not([hidden]))) {grid-template-columns:auto 1fr auto}
+  #view-xmas #winter-recent {position:static;grid-area:1/1/2/-1;justify-self:center;max-width:85vw;min-height:34px}
+  #view-xmas #winter-list {inset:auto 0 0;width:100%;max-height:65dvh;border-radius:24px 24px 0 0;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  #winter-list::backdrop {background:#030d2266}
+  #view-xmas .winter-tools button {padding-inline:6px}
+  #view-xmas #btn-xmas-admin {padding-inline:7px}
+}
+@media(max-width:639px),(max-height:670px) {
+  .winter-actions>button small {display:none}
+}
+@media(max-width:499px) and (orientation:portrait) {
+  #view-xmas #winter-count {left:auto;right:74px;transform:none;font-size:11px;padding-inline:6px}
+}
+@media(max-height:530px) and (orientation:landscape) {
+  #view-xmas #winter-recent {position:fixed;right:8px;top:58px;max-width:29vw}
+  #view-xmas .winter-actions>button {min-height:36px}
+}
+#view-xmas #xmas-heading :is(em,span) {
+  display:block;margin-inline:auto;max-width:94%;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;text-transform:none;line-height:1.15;
+}
+@media(min-aspect-ratio:1/1) {
+  #view-xmas #xmas-heading :is(em,span) {max-width:52%}
+  #winter-greeting {width:47%;left:26.5%}
+}

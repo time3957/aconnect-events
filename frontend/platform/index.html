@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="th" class="dark app-initializing">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="app-base-path" content="__APP_BASE_PATH__" />
+  <title>Aconnect Events</title>
+  <style>
+    html { background-color: #06091e; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 50% 15%, #1e1345 0%, #090d26 55%, #040614 100%); color: #f8fafc; }
+    html.app-initializing #site-header,
+    html.app-initializing main,
+    html.app-initializing footer { visibility: hidden; }
+    #app-initial-loader { display: none; position: fixed; inset: 0; z-index: 1000; place-items: center; background: #06091e; color: #f8fafc; }
+    html.app-initializing #app-initial-loader { display: grid; }
+    .event-loading-spinner { width: 2rem; height: 2rem; border: 3px solid rgba(248,250,252,.2); border-top-color: #fbbf24; border-radius: 50%; animation: event-loading-spin .8s linear infinite; }
+    @keyframes event-loading-spin { to { transform: rotate(360deg); } }
+    #view-admin:not(.hidden):has(#admin-login-panel:not(.hidden)) {display:grid;place-items:center}
+    #admin-login-panel {width:100%;margin:0}
+    #form-admin-login input {min-height:44px;font-size:16px}
+  </style>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="src/tailwind.css" />
+  <link rel="stylesheet" href="src/styles.css" />
+  <link rel="stylesheet" href="src/xAdmin.css" />
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-400 selection:text-slate-950">
+  <div id="app-initial-loader" role="status" aria-live="polite">
+    <div class="flex flex-col items-center gap-5 text-center">
+      <img src="src/assets/aconnect-logo.png" alt="Aconnect" width="64" height="64" class="object-contain" />
+      <span id="app-loading-message">กำลังเข้าสู่กิจกรรม...</span>
+      <span id="app-loading-indicator" class="event-loading-spinner" aria-hidden="true"></span>
+      <div id="app-loading-error" class="hidden max-w-sm text-sm text-slate-300"></div>
+      <button id="app-loading-retry" type="button" class="hidden rounded-full border border-amber-300/50 px-4 py-2 text-sm text-amber-200 hover:bg-white/10">ลองอีกครั้ง</button>
+    </div>
+  </div>
+
+  <!-- Hidden Hero Background Image Element for Canvas Rendering -->
+  <img id="festival-bg-asset" data-festival-src="assets/events/loykrathong/backgrounds/festival_bg.jpg" alt="Thai Magical Night Festival Background" class="hidden" crossorigin="anonymous" />
+  <img id="festival-mascot-asset" data-festival-src="assets/events/loykrathong/characters/mascot_cutout.webp?v=2" alt="Company Mascot" class="hidden" crossorigin="anonymous" />
+
+  <!-- Top Navigation Header -->
+  <header id="site-header" class="site-header sticky top-0 z-40 festival-glass border-b border-amber-400/20 px-3 sm:px-6">
+    <div id="site-header-shell" class="site-header-shell max-w-7xl mx-auto">
+      <div id="header-main-row" class="header-main-row">
+        <button id="btn-nav-brand" type="button" class="header-brand flex items-center gap-2.5 text-left group focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">
+          <img src="src/assets/aconnect-logo.png" alt="" aria-hidden="true" width="48" height="48" class="w-12 h-12 shrink-0 object-contain" />
+          <span class="min-w-0">
+            <h1 id="nav-festival-title" class="text-sm sm:text-base font-bold text-amber-300 tracking-wide leading-tight">Loy Krathong Online — Aconnect คืนแห่งคำอธิษฐาน</h1>
+            <span class="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+              <span id="nav-status-pill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-medium">● เปิดกิจกรรม</span>
+              <span id="nav-connection-status" class="text-amber-200/80">● เชื่อมต่อระบบสด</span>
+            </span>
+          </span>
+        </button>
+        <button id="btn-toggle-audio" type="button" class="header-audio shrink-0 whitespace-nowrap px-2.5 py-2 rounded-full text-xs font-medium bg-indigo-950/80 text-amber-300 border border-amber-400/30 hover:bg-indigo-900/80 transition" aria-label="ปิดเสียง" title="เปิด/ปิดเสียงบรรยากาศ">
+          <span class="header-audio-icon" aria-hidden="true">🔇</span><span class="header-audio-label">ปิดเสียง</span>
+        </button>
+        <button id="btn-nav-menu" type="button" class="header-menu-toggle shrink-0 min-w-11 min-h-11 items-center justify-center rounded-xl text-amber-200 border border-amber-400/30 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300" aria-label="เปิดเมนู" aria-expanded="false" aria-controls="site-navigation">
+          <svg aria-hidden="true" viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+      </div>
+
+      <nav id="site-navigation" class="site-navigation" aria-label="เมนูหลัก">
+        <button id="btn-nav-home" data-nav-action type="button" class="site-nav-button px-3 py-2 rounded-full text-xs font-medium bg-amber-400/20 text-amber-300 border border-amber-400/40 hover:bg-amber-400/30 transition">หน้าแรก</button>
+        <button id="btn-nav-create-krathong" data-nav-action type="button" class="site-nav-button px-3 py-2 rounded-full text-xs font-medium text-slate-200 hover:bg-white/10 transition">🪷 ลอยกระทง</button>
+        <button id="btn-nav-create-lantern" data-nav-action type="button" class="site-nav-button px-3 py-2 rounded-full text-xs font-medium text-slate-200 hover:bg-white/10 transition">🏮 ปล่อยโคม</button>
+        <button id="btn-nav-live" data-nav-action type="button" class="site-nav-button px-3 py-2 rounded-full text-xs font-medium text-slate-200 hover:bg-white/10 transition">✨ ชมเทศกาลสด</button>
+        <div id="nav-more-group" class="nav-more-group">
+          <button id="btn-nav-more" type="button" class="site-nav-button nav-more-button px-3 py-2 rounded-full text-xs font-medium text-slate-200 hover:bg-white/10 transition" aria-expanded="false" aria-controls="nav-secondary-menu">เพิ่มเติม <span aria-hidden="true">⌄</span></button>
+          <div id="nav-secondary-menu" class="nav-secondary-menu rounded-xl border border-amber-400/30 bg-slate-950/95 p-1 shadow-xl">
+            <button id="btn-nav-my-wishes" data-nav-action type="button" class="site-nav-button w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10 transition">คำอธิษฐานของฉัน</button>
+            <button id="btn-nav-lookup" data-nav-action type="button" class="site-nav-button w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-200 hover:bg-white/10 transition">ค้นหากระทง/โคม</button>
+            <button id="btn-nav-admin" data-nav-action type="button" class="site-nav-button w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-white/10 transition">⚙️ Admin</button>
+          </div>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 flex flex-col relative">
+
+    <!-- ==================== VIEW 1: HOME PAGE (F01) ==================== -->
+    <section id="view-home" class="flex-1 flex flex-col justify-center relative overflow-hidden min-h-[calc(100vh-60px)]">
+      <!-- Animated Background Scene -->
+      <canvas id="home-hero-canvas" class="absolute inset-0 w-full h-full object-cover pointer-events-none"></canvas>
+      <div class="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-indigo-950/45 to-slate-950/90 pointer-events-none"></div>
+
+      <div class="relative z-10 max-w-5xl mx-auto w-full px-4 py-5 sm:py-7 my-auto flex flex-col items-center text-center">
+        <h2 id="home-title" class="text-3xl sm:text-5xl md:text-6xl font-bold text-amber-300 drop-shadow-lg mb-2 sm:mb-3 leading-tight">
+          คืนแห่งคำอธิษฐาน
+        </h2>
+        <p id="home-subtitle" class="text-sm sm:text-lg text-slate-200 max-w-2xl mb-4 sm:mb-6 leading-relaxed">
+          ร่วมสืบสานประเพณีไทยในค่ำคืนพระจันทร์เต็มดวง เลือกตกแต่งกระทงหรือโคมลอย เขียนคำอธิษฐานจากใจ แล้วปล่อยสู่สายน้ำและฟากฟ้าเดียวกันแบบ Real-time
+        </p>
+
+        <!-- Primary Action Buttons -->
+        <div id="home-cta-group" class="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 mb-4 sm:mb-5 w-full max-w-3xl">
+          <button id="btn-home-krathong" type="button" class="btn-gold px-6 min-h-12 w-full sm:w-auto text-sm sm:text-base flex items-center justify-center gap-2 flex-1 sm:flex-initial">
+            <span class="text-xl">🌸</span>
+            <span>เริ่มลอยกระทง</span>
+          </button>
+          <button id="btn-home-lantern" type="button" class="btn-pink px-6 min-h-12 w-full sm:w-auto text-sm sm:text-base flex items-center justify-center gap-2 flex-1 sm:flex-initial">
+            <span class="text-xl">🏮</span>
+            <span>ปล่อยโคมลอย</span>
+          </button>
+          <button id="btn-home-live" type="button" class="px-6 min-h-12 w-full sm:w-auto py-3 rounded-full text-sm sm:text-base font-semibold bg-slate-900/80 text-amber-300 border-2 border-amber-400/60 hover:bg-amber-400/20 transition flex items-center justify-center gap-2 flex-1 sm:flex-initial">
+            <span class="text-xl">✨</span>
+            <span>เข้าชมเทศกาล</span>
+          </button>
+        </div>
+
+        <div id="home-aconnii-welcome" class="flex items-center gap-3 w-full max-w-xl px-3.5 py-2 rounded-2xl festival-glass border border-amber-400/30 mb-4 sm:mb-5 text-left">
+          <img id="home-mascot-hero-img" data-festival-src="assets/events/loykrathong/characters/mascot_cutout.webp?v=2" alt="" aria-hidden="true" class="w-11 h-11 shrink-0 object-contain drop-shadow-md" />
+          <div class="min-w-0">
+            <div class="text-amber-300 text-xs sm:text-sm font-bold">น้อง Aconnii ยินดีต้อนรับ!</div>
+            <div class="text-xs text-slate-200 mt-0.5 leading-relaxed">เลือกกระทงหรือโคมที่ชอบ เพิ่มรูปและคำอธิษฐาน แล้วส่งความสุขไปด้วยกัน</div>
+          </div>
+        </div>
+
+        <!-- Real-time Persisted Statistics (No Mock Data) -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 w-full max-w-3xl">
+          <div class="festival-glass rounded-2xl p-4 text-center">
+            <div class="text-xs text-amber-200/80 mb-1">กระทงที่ปล่อยแล้ว</div>
+            <div id="stat-krathong-count" class="text-2xl sm:text-3xl font-bold text-amber-400">—</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">ใบในสายน้ำ</div>
+          </div>
+          <div class="festival-glass rounded-2xl p-4 text-center">
+            <div class="text-xs text-pink-200/80 mb-1">โคมที่ปล่อยแล้ว</div>
+            <div id="stat-lantern-count" class="text-2xl sm:text-3xl font-bold text-pink-400">—</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">ดวงบนท้องฟ้า</div>
+          </div>
+          <div class="festival-glass rounded-2xl p-4 text-center">
+            <div class="text-xs text-emerald-200/80 mb-1">ผู้เข้าชมออนไลน์</div>
+            <div id="stat-online-count" class="text-2xl sm:text-3xl font-bold text-emerald-400">—</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">คนในขณะนี้</div>
+          </div>
+          <div class="festival-glass rounded-2xl p-4 text-center">
+            <div class="text-xs text-rose-200/80 mb-1">ส่งหัวใจรวม</div>
+            <div id="stat-heart-count" class="text-2xl sm:text-3xl font-bold text-rose-400">—</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">ดวงใจแห่งคำอวยพร</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: CREATOR STUDIO (F02, F03, F04, F05, F06) ==================== -->
+    <section id="view-creator" class="hidden flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h2 id="creator-heading" class="text-xl sm:text-2xl font-bold text-amber-300">สร้างสรรค์กระทงและคำอธิษฐาน</h2>
+          <p class="text-xs sm:text-sm text-slate-300">เลือกรูปแบบ ปรับแต่งสีสัน อัปโหลดรูปโปรไฟล์ และเขียนคำอธิษฐานก่อนปล่อยเข้าสู่เทศกาลสด</p>
+        </div>
+        <div class="inline-flex rounded-full p-1 bg-slate-900/90 border border-amber-400/30">
+          <button id="btn-tab-krathong" type="button" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-amber-400 text-slate-950 transition">🪷 ลอยกระทง (Krathong)</button>
+          <button id="btn-tab-lantern" type="button" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold text-slate-200 hover:text-amber-300 transition">🏮 ปล่อยโคม (Lantern)</button>
+        </div>
+      </div>
+
+      <div class="creator-layout grid gap-5 lg:gap-6 items-start">
+        <aside id="creator-preview-panel" class="creator-preview-panel festival-glass rounded-2xl p-3 sm:p-5 flex flex-col items-center">
+          <div class="creator-preview-heading w-full flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-amber-300">ตัวอย่างสด (Live Preview)</span>
+            <span id="preview-privacy-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Public (สาธารณะ)</span>
+          </div>
+          <div class="creator-preview-content w-full">
+            <div id="creator-preview-frame" class="relative w-full aspect-square max-w-[320px] rounded-2xl overflow-hidden border border-amber-400/30 bg-slate-950 shadow-inner mb-4">
+              <canvas id="creator-preview-canvas" width="360" height="360" class="w-full h-full block" aria-label="ตัวอย่างกระทงหรือโคมที่กำลังตกแต่ง"></canvas>
+            </div>
+            <div class="w-full bg-slate-950/75 border border-white/10 rounded-xl p-3.5 flex items-start gap-3">
+              <div id="preview-avatar-circle" class="w-12 h-12 rounded-full border-2 border-amber-400 flex items-center justify-center text-xl bg-indigo-950 shrink-0 overflow-hidden">🪷</div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <div id="preview-nickname-display" class="font-bold text-sm text-amber-300 truncate">ผู้ร่วมเทศกาล</div>
+                  <span id="preview-template-label" class="text-[11px] text-slate-400 truncate">กระทงใบตองกลีบบัวโบราณ</span>
+                </div>
+                <p id="preview-wish-display" aria-live="polite" class="text-xs sm:text-sm text-slate-200 mt-1 break-words leading-relaxed">ตัวอย่างคำอธิษฐานจะแสดงที่นี่</p>
+              </div>
+            </div>
+          </div>
+          <button id="btn-toggle-creator-preview" type="button" class="creator-preview-toggle hidden mt-2 text-xs text-slate-200 underline underline-offset-2" aria-expanded="false" aria-controls="creator-preview-panel">ขยายตัวอย่าง</button>
+        </aside>
+
+        <div class="creator-form space-y-5">
+          <section id="creator-personalization-section" class="festival-glass rounded-2xl p-4 sm:p-5 space-y-4">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-amber-300">1. ชื่อ รูปภาพ และคำอธิษฐานของคุณ</h3>
+              <p class="text-xs text-slate-300 mt-1">ปรับข้อมูลส่วนตัวก่อนเลือกรูปแบบกระทงหรือโคม ทุกช่องยกเว้นคำอธิษฐานเป็นตัวเลือก</p>
+            </div>
+            <div>
+              <label for="input-nickname" class="block text-xs sm:text-sm font-semibold text-amber-300 mb-1">ชื่อเล่น</label>
+              <p class="text-[11px] text-slate-400 mb-1">กรอกชื่อที่อยากให้เพื่อนเห็นบนกระทงหรือโคม (ไม่เกิน 30 ตัวอักษร)</p>
+              <input id="input-nickname" type="text" maxlength="30" placeholder="เช่น มิ้นท์ ฝ่ายออกแบบ, พี่ก้อง IT..." class="w-full min-h-11 px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-sm text-white focus:border-amber-400 focus:outline-none" />
+            </div>
+            <div>
+              <label for="input-employee-id" class="block text-xs sm:text-sm font-semibold text-amber-300 mb-1">โครงการ / รหัสพนักงาน</label>
+              <p class="text-[11px] text-slate-400 mb-1">พิมพ์ชื่อหรือรหัสโครงการได้ตามสะดวก ระบุรหัสพนักงานเพื่อ <strong class="font-semibold text-amber-300">ร่วมลุ้นรับของที่ระลึก</strong></p>
+              <input id="input-employee-id" type="text" maxlength="50" autocomplete="off" placeholder="เช่น GSB-123456" class="w-full min-h-11 px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-sm text-white focus:border-amber-400 focus:outline-none" />
+              <p class="text-[11px] text-slate-400 mt-1">ไม่แสดงให้ผู้เข้าร่วมคนอื่นเห็น</p>
+            </div>
+            <div>
+              <label class="block text-xs sm:text-sm text-slate-200 mb-1">รูปภาพ (ไม่บังคับ)</label>
+              <p class="text-[11px] text-slate-400 mb-2">เพิ่มรูปตัวเอง หรือเลือก Avatar ที่มีให้ก็ได้</p>
+              <div id="default-avatar-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+            </div>
+            <div class="pt-2 border-t border-white/10">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label for="input-avatar-file" class="text-xs sm:text-sm font-medium text-amber-200">อัปโหลดภาพถ่าย (JPG, PNG, WebP ไม่เกิน 5 MB)</label>
+                <button id="btn-clear-avatar" type="button" class="hidden min-h-11 px-2 text-xs text-rose-300 hover:underline">ลบรูปที่อัปโหลด</button>
+              </div>
+              <input id="input-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" class="block w-full min-h-11 py-2 text-xs text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-amber-400/20 file:text-amber-300 hover:file:bg-amber-400/30" />
+              <p class="text-[11px] text-slate-300">อัปโหลดรูปถือว่ายินยอมให้ใช้ในกิจกรรมและการ์ดที่ระลึก (ขึ้นกับการตั้งค่าความเป็นส่วนตัวและการอนุมัติ) ไม่อัปโหลดจะใช้ Avatar เริ่มต้น</p>
+              <div id="avatar-cropper-panel" class="hidden mt-4 p-3.5 rounded-xl bg-slate-950/90 border border-amber-400/30 space-y-3">
+                <div class="flex flex-col sm:flex-row items-center gap-4">
+                  <div class="relative w-36 h-36 rounded-full overflow-hidden border-2 border-amber-400 shrink-0 bg-slate-900"><canvas id="avatar-crop-canvas" width="256" height="256" class="w-full h-full cursor-move"></canvas></div>
+                  <div class="flex-1 w-full space-y-2.5 text-xs">
+                    <div class="text-slate-200 font-medium">ขยับตำแหน่งรูปและซูมเพื่อครอปอัตราส่วน 1:1 (สร้าง Thumbnail 128×128 และ 256×256 WebP พร้อมลบ EXIF อัตโนมัติ)</div>
+                    <div><label for="input-crop-zoom" class="flex justify-between text-slate-300"><span>ขยายภาพ (Zoom)</span><span id="crop-zoom-val">1.0x</span></label><input id="input-crop-zoom" type="range" min="1" max="3" step="0.05" value="1" class="w-full accent-amber-400" /></div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <div><label for="input-crop-x" class="block text-slate-300">แนวนอน (X)</label><input id="input-crop-x" type="range" min="-1" max="1" step="0.05" value="0" class="w-full accent-amber-400" /></div>
+                      <div><label for="input-crop-y" class="block text-slate-300">แนวตั้ง (Y)</label><input id="input-crop-y" type="range" min="-1" max="1" step="0.05" value="0" class="w-full accent-amber-400" /></div>
+                    </div>
+                    <button id="btn-confirm-crop" type="button" class="min-h-11 px-4 py-1.5 rounded-full bg-amber-400 text-slate-950 font-semibold text-xs hover:bg-amber-300 transition">ใช้ตำแหน่งครอปนี้</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-white/10 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label for="input-wish-text" class="text-xs sm:text-sm font-semibold text-amber-300">คำอธิษฐาน</label>
+                <span id="wish-char-count" class="text-xs text-slate-400">0 / 200 ตัวอักษร</span>
+              </div>
+              <p class="text-[11px] text-slate-300">พิมพ์คำอธิษฐานเอง หรือเลือกคำอวยพรสำเร็จรูปด้านล่าง (จำเป็น, สูงสุด 200 ตัวอักษร)</p>
+              <textarea id="input-wish-text" rows="3" maxlength="200" placeholder="เช่น ขอให้ปีนี้พบเจอแต่สิ่งดีงาม..." class="w-full min-h-24 px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-sm text-white focus:border-amber-400 focus:outline-none"></textarea>
+              <div class="flex flex-wrap gap-1.5 mt-2">
+                <button type="button" data-wish-preset="ขอให้เพื่อนร่วมงานทุกคนมีความสุข สุขภาพแข็งแรง งานราบรื่นสำเร็จทุกโปรเจกต์!" class="min-h-11 px-2.5 py-1 rounded-full text-[11px] bg-white/5 hover:bg-white/15 text-slate-200 border border-white/10 transition">+ พรสุขภาพและงานราบรื่น</button>
+                <button type="button" data-wish-preset="ขอขมาพระแม่คงคา ลอยเคราะห์โศกโรคภัยออกไป รับความโชคดีและความรุ่งเรืองเข้ามาในชีวิต" class="min-h-11 px-2.5 py-1 rounded-full text-[11px] bg-white/5 hover:bg-white/15 text-slate-200 border border-white/10 transition">+ ขอขมาพระแม่คงคา</button>
+                <button type="button" data-wish-preset="ปล่อยโคมส่งคำอธิษฐานขึ้นสู่ฟากฟ้า ขอให้ความหวังและเป้าหมายในปีนี้สำเร็จดั่งใจปรารถนา" class="min-h-11 px-2.5 py-1 rounded-full text-[11px] bg-white/5 hover:bg-white/15 text-slate-200 border border-white/10 transition">+ พรแห่งความหวังสู่ฟากฟ้า</button>
+                <button type="button" data-wish-preset="ขอให้ความรักเบ่งบาน พบเจอคนที่ใช่ เข้าใจกัน และมีความสุขในทุกวัน" class="min-h-11 px-2.5 py-1 rounded-full text-[11px] bg-white/5 hover:bg-white/15 text-slate-200 border border-white/10 transition">+ พรแห่งความรัก</button>
+              </div>
+            </div>
+            <div>
+              <label for="select-visibility" class="block text-xs sm:text-sm text-slate-200 mb-1.5">ระดับการเปิดเผยข้อมูล (Privacy Options)</label>
+              <select id="select-visibility" class="w-full min-h-11 px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-sm text-white focus:border-amber-400 focus:outline-none">
+                <option value="PUBLIC">1. Public (สาธารณะ) — แสดงรูป (เมื่อยินยอม), ชื่อเล่น และคำอธิษฐาน</option>
+                <option value="AVATAR_ONLY">2. Avatar Only — ไม่แสดงรูปจริง (ใช้ Default Avatar) แต่แสดงชื่อเล่นและคำอธิษฐาน</option>
+                <option value="ANONYMOUS">3. Anonymous (ไม่ระบุตัวตน) — ไม่แสดงชื่อหรือรูปจริง แต่แสดงคำอธิษฐาน</option>
+              </select>
+            </div>
+            <div id="privacy-notice-box" class="p-3 rounded-xl bg-indigo-950/60 border border-indigo-400/20 text-[11px] text-slate-300 leading-relaxed">🔒 หมายเหตุความเป็นส่วนตัว (Privacy & Data Retention): ข้อมูลของท่านใช้สำหรับกิจกรรมภายในบริษัทเท่านั้น ท่านสามารถลบรายการและไฟล์รูปภาพของตนเองได้ตลอดเวลาในหน้า "คำอธิษฐานของฉัน"</div>
+          </section>
+
+          <section id="creator-template-section" class="festival-glass rounded-2xl p-4 sm:p-5">
+            <h3 class="text-sm sm:text-base font-bold text-amber-300 mb-3">2. เลือกรูปแบบกระทง / โคม</h3>
+            <div id="creator-templates-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </section>
+
+          <section id="creator-customize-section" class="festival-glass rounded-2xl p-4 sm:p-5">
+            <h3 class="text-sm sm:text-base font-bold text-amber-300 mb-3">3. ตกแต่งกระทง / โคมของคุณ</h3>
+            <div id="creator-custom-options" class="space-y-4"></div>
+          </section>
+
+          <section class="festival-glass rounded-2xl p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm sm:text-base font-bold text-amber-300">4. ตรวจสอบและปล่อย</h3>
+            <p class="text-xs text-slate-300">ตรวจดูตัวอย่างสดและข้อมูลก่อนยืนยันการปล่อย</p>
+            <button id="btn-open-release-stage-final" type="button" class="btn-gold w-full min-h-12 py-3 text-sm sm:text-base flex items-center justify-center gap-2">
+              <span>✨ ยืนยันและปล่อยคำอธิษฐาน</span>
+            </button>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: LIVE FESTIVAL — COMBINED SCENE (SECTION 5) ==================== -->
+    <section id="view-live" class="hidden flex-1 flex flex-col relative overflow-hidden min-h-[calc(100vh-60px)]">
+      <!-- Combined Sky + River Canvas Container -->
+      <div id="live-scene-container" class="relative flex-1 w-full min-h-[540px] h-[calc(100vh-125px)] bg-slate-950 overflow-hidden select-none">
+        <canvas id="live-festival-canvas" class="w-full h-full block cursor-pointer"></canvas>
+
+        <!-- Top Floating Stats & Zone Indicators -->
+        <div class="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-20">
+          <div class="festival-glass px-3.5 py-1.5 rounded-full flex items-center gap-3 text-xs pointer-events-auto">
+            <span class="flex items-center gap-1 text-pink-300 font-semibold">🏮 โคมบนฟ้า: <strong id="live-stat-lantern">—</strong></span>
+            <span class="text-white/20">|</span>
+            <span class="flex items-center gap-1 text-amber-300 font-semibold">🪷 กระทงในน้ำ: <strong id="live-stat-krathong">—</strong></span>
+            <span class="text-white/20">|</span>
+            <span class="flex items-center gap-1 text-emerald-300 font-semibold">👁️ ออนไลน์: <strong id="live-stat-online">—</strong></span>
+            <span class="hidden sm:inline text-white/20">|</span>
+            <span class="hidden sm:inline text-slate-300">กำลังแสดงในฉาก: <strong id="live-stat-pool">0</strong></span>
+          </div>
+
+          <!-- My Release Priority 90s Active Lock Banner (Section 5.3) -->
+          <div id="my-priority-banner" class="hidden festival-glass px-4 py-1.5 rounded-full border-amber-400 bg-amber-500/20 text-amber-200 text-xs font-semibold flex items-center gap-2 pointer-events-auto animate-pulse">
+            <span id="my-priority-text">✨ กระทงของคุณกำลังส่องสว่างในฉาก</span>
+            <span id="my-priority-timer" class="px-2 py-0.5 rounded-full bg-slate-950/80 text-amber-300 font-mono">90s</span>
+            <button id="btn-focus-my-priority" type="button" class="underline hover:text-white">โฟกัส</button>
+          </div>
+        </div>
+
+        <!-- Quick Interactive Strip (Bottom Overlay above Control Bar for easy tapping on mobile/desktop) -->
+        <div class="absolute bottom-3 left-3 right-3 z-20 pointer-events-none">
+          <div id="live-quick-strip" class="flex items-center gap-2 overflow-x-auto pb-1 pointer-events-auto no-scrollbar"></div>
+        </div>
+      </div>
+
+      <!-- Live Controls Bar (Section 5.9) -->
+      <div class="festival-glass border-t border-amber-400/25 px-3 sm:px-6 py-2.5 z-30">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button id="btn-live-my-release" type="button" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-400 text-slate-950 hover:bg-amber-300 transition flex items-center gap-1">
+              <span>🎯</span><span>ดูของฉัน</span>
+            </button>
+            <button id="btn-live-latest" type="button" class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-amber-200 hover:bg-white/20 transition">
+              🌟 ดูรายการล่าสุด
+            </button>
+            <button id="btn-live-labels" type="button" class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-slate-200 hover:bg-white/20 transition">
+              🏷️ ป้ายชื่อ: เปิด
+            </button>
+            <button id="btn-live-fx" type="button" class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-slate-200 hover:bg-white/20 transition">
+              ✨ Effects: สูง
+            </button>
+            <button id="btn-live-audio" type="button" class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-slate-200 hover:bg-white/20 transition">
+              🔇 เสียง: ปิด
+            </button>
+            <button id="btn-live-fullscreen" type="button" class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/10 text-slate-200 hover:bg-white/20 transition">
+              ⛶ เต็มจอ
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btn-live-create-krathong" type="button" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40 hover:bg-amber-500/30 transition">
+              + ลอยกระทง
+            </button>
+            <button id="btn-live-create-lantern" type="button" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-pink-500/20 text-pink-300 border border-pink-400/40 hover:bg-pink-500/30 transition">
+              + ปล่อยโคม
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: MY WISHES (SECTION 6) ==================== -->
+    <section id="view-my-wishes" class="hidden flex-1 max-w-5xl w-full mx-auto px-4 py-8">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h2 class="text-2xl font-bold text-amber-300">คำอธิษฐานของฉัน (My Wishes)</h2>
+          <p class="text-xs sm:text-sm text-slate-300">รายการกระทงและโคมลอยที่คุณปล่อยในเซสชันนี้ สามารถกดดูใน Live ดาวน์โหลดภาพที่ระลึก หรือลบข้อมูลได้</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="btn-mywishes-new-krathong" type="button" class="hidden btn-gold px-4 py-2 text-xs sm:text-sm">+ ลอยกระทง</button>
+          <button id="btn-mywishes-new-lantern" type="button" class="hidden btn-pink px-4 py-2 text-xs sm:text-sm">+ ปล่อยโคม</button>
+        </div>
+      </div>
+
+      <div id="my-wishes-empty" class="festival-glass rounded-2xl p-10 text-center space-y-3">
+        <div class="text-4xl">🪷🏮</div>
+        <div class="text-base font-semibold text-amber-200">คุณยังไม่ได้ปล่อยกระทงหรือโคมลอยในกิจกรรมนี้</div>
+        <p class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">มาร่วมสร้างกระทงหรือโคมลอย พร้อมเขียนคำอธิษฐานเพื่อปล่อยเข้าสู่ค่ำคืนวันเพ็ญกันเลย</p>
+      </div>
+
+      <div id="my-wishes-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ==================== VIEW 5: ADMIN PANEL (SECTION 8) ==================== -->
+    <section id="view-admin" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+      <!-- Admin Login Card -->
+      <div id="admin-login-panel" class="max-w-md mx-auto my-10 festival-glass rounded-2xl p-6 space-y-4">
+        <div class="text-center">
+          <img src="src/assets/aconnect-logo.png" alt="ACONNECT" width="76" height="76" class="mx-auto object-contain" />
+          <p class="text-sm text-slate-300 tracking-wide mb-2">ACONNECT Event Management</p>
+          <h1 class="text-xl font-bold text-amber-300">เข้าสู่ระบบผู้ดูแล</h1>
+          <p class="text-sm text-slate-300 mt-1">จัดการทุกกิจกรรมจากศูนย์กลางเดียว</p>
+        </div>
+
+        <form id="form-admin-login" class="space-y-3">
+          <div>
+            <label for="input-admin-username" class="block text-xs text-slate-300 mb-1">ชื่อผู้ใช้ (Username)</label>
+            <input id="input-admin-username" type="text" autocomplete="username" required class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-white/15 text-sm text-white" />
+          </div>
+          <div>
+            <label for="input-admin-password" class="block text-xs text-slate-300 mb-1">รหัสผ่าน (Password)</label>
+            <input id="input-admin-password" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่านผู้ดูแลระบบ" required class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-white/15 text-sm text-white" />
+          </div>
+          <button id="btn-admin-login-submit" type="submit" class="btn-gold w-full py-2.5 text-sm">เข้าสู่ระบบ</button>
+        </form>
+        <button type="button" id="btn-admin-login-home" class="w-full min-h-11 text-sm text-slate-300 hover:text-white">← กลับไปหน้ากิจกรรม</button>
+      </div>
+
+      <!-- Authenticated Admin Workspace -->
+      <div id="admin-workspace-panel" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-bold text-amber-300">Aconnect Event Management Console</h2>
+            <p class="text-xs text-slate-300">จัดการ Event ที่เผยแพร่และกิจกรรมจากศูนย์กลางเดียว</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-admin-home" type="button" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-white/10 text-slate-200">หน้า Events</button>
+            <button id="btn-admin-logout" type="button" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-400/30">ออกจากระบบ</button>
+          </div>
+        </div>
+
+        <nav id="admin-main-navigation" class="admin-main-nav" aria-label="เมนูหลัก Admin">
+          <button id="btn-admin-nav-overview" type="button" class="admin-nav-button" aria-current="page">ภาพรวมระบบ</button>
+          <button id="btn-admin-nav-management" type="button" class="admin-nav-button">จัดการกิจกรรม</button>
+          <button id="btn-admin-nav-audit" type="button" class="admin-nav-button">Audit Log</button>
+        </nav>
+
+        <section id="admin-overview-panel" class="space-y-5">
+          <div id="admin-global-event-management" class="festival-glass rounded-2xl p-5 space-y-4">
+            <div>
+              <h3 class="text-base font-bold text-amber-300">Active Event บน /events</h3>
+              <p class="text-xs text-slate-300 mt-1">กำหนด Event ที่ผู้เข้าชมจะเห็น การตั้งค่านี้แยกจาก Festival Settings</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-3 items-end">
+              <div>
+                <label for="adm-active-event" class="block text-xs text-slate-300 mb-1">Event ที่เผยแพร่</label>
+                <select id="adm-active-event" class="w-full min-h-11 px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white">
+                  <option value="loykrathong">Loy Krathong</option>
+                  <option value="xmas-2027">Xmas</option>
+                </select>
+              </div>
+              <button id="btn-admin-save-active-event" type="button" class="btn-gold min-h-11 px-5 py-2 text-sm">บันทึก Active Event</button>
+              <button id="btn-admin-global-audit" type="button" class="min-h-11 px-4 py-2 rounded-full border border-white/20 text-sm text-slate-200">ดู Global Audit Log</button>
+            </div>
+            <p id="adm-active-event-status" class="text-xs text-slate-300" aria-live="polite"></p>
+          </div>
+
+          <div>
+            <h3 class="text-base font-bold text-amber-300 mb-3">Event ที่ระบบรองรับ</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <article class="festival-glass rounded-2xl p-5 flex flex-col gap-4">
+                <div class="flex items-start justify-between gap-3">
+                  <div><h4 class="font-bold text-white">Loy Krathong</h4><p class="text-xs text-slate-400 mt-1">Floating Objects</p></div>
+                  <span id="adm-event-status-loykrathong" class="rounded-full border border-white/20 bg-white/5 px-2.5 py-1 text-xs text-slate-300">—</span>
+                </div>
+                <p id="adm-event-active-loykrathong" class="text-xs text-amber-200" aria-live="polite"></p>
+                <button id="btn-admin-manage-loykrathong" type="button" class="min-h-11 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">จัดการ Loy Krathong</button>
+              </article>
+              <article class="festival-glass rounded-2xl p-5 flex flex-col gap-4">
+                <div class="flex items-start justify-between gap-3">
+                  <div><h4 class="font-bold text-white" data-xmas-label>Xmas</h4><p class="text-xs text-slate-400 mt-1">Ornament Placement + Wish Fireworks</p></div>
+                  <span id="adm-event-status-xmas-2027" class="rounded-full border border-white/20 bg-white/5 px-2.5 py-1 text-xs text-slate-300">—</span>
+                </div>
+                <p id="adm-event-active-xmas-2027" class="text-xs text-amber-200" aria-live="polite"></p>
+                <button id="btn-admin-manage-xmas" type="button" class="min-h-11 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">จัดการ Christmas</button>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section id="admin-festival-management-panel" class="hidden space-y-5">
+          <div class="festival-glass rounded-2xl p-5 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-amber-300">Festival Management</h3>
+              <p id="adm-management-active-label" class="text-xs text-slate-300 mt-1" aria-live="polite">Event ที่กำลังจัดการ</p>
+            </div>
+            <label for="adm-management-event" class="block w-full sm:max-w-md text-xs text-slate-300">เลือก Event สำหรับจัดการ (ไม่เปลี่ยน Active Event)
+              <select id="adm-management-event" class="mt-1 w-full min-h-11 px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white">
+                <option value="loykrathong">Loy Krathong</option>
+                <option value="xmas-2027">Xmas</option>
+              </select>
+            </label>
+          </div>
+
+          <nav id="admin-loy-tabs" class="admin-subnav" aria-label="เมนูย่อย Loy Krathong">
+            <button id="btn-adm-tab-dashboard" type="button" class="admin-subnav-button">Dashboard</button>
+            <button id="btn-adm-tab-settings" type="button" class="admin-subnav-button">Festival Settings</button>
+            <button id="btn-adm-tab-templates" type="button" class="admin-subnav-button">Templates</button>
+            <button id="btn-adm-tab-moderation" type="button" class="admin-subnav-button">Moderation</button>
+            <button id="btn-adm-tab-participation" type="button" class="admin-subnav-button">Reports</button>
+          </nav>
+
+        <div id="admin-loy-management" class="space-y-6">
+
+        <!-- Dashboard -->
+        <section id="adm-panel-dashboard" class="hidden space-y-4">
+        <h3 class="text-base font-bold text-amber-300">Dashboard — สถิติผู้เข้าร่วมและกิจกรรม</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+          <div class="festival-glass rounded-xl p-3 text-center">
+            <div class="text-[11px] text-slate-400">ผู้เข้าร่วมทั้งหมด</div>
+            <div id="adm-stat-participants" class="text-xl font-bold text-white">—</div>
+          </div>
+          <div class="festival-glass rounded-xl p-3 text-center">
+            <div class="text-[11px] text-amber-300">กระทง</div>
+            <div id="adm-stat-krathongs" class="text-xl font-bold text-amber-400">—</div>
+          </div>
+          <div class="festival-glass rounded-xl p-3 text-center">
+            <div class="text-[11px] text-pink-300">โคมลอย</div>
+            <div id="adm-stat-lanterns" class="text-xl font-bold text-pink-400">—</div>
+          </div>
+          <div class="festival-glass rounded-xl p-3 text-center">
+            <div class="text-[11px] text-slate-300">ปล่อยทั้งหมด</div>
+            <div id="adm-stat-total" class="text-xl font-bold text-indigo-300">—</div>
+          </div>
+          <div class="festival-glass rounded-xl p-3 text-center">
+            <div class="text-[11px] text-emerald-300">ผู้ชมออนไลน์</div>
+            <div id="adm-stat-online" class="text-xl font-bold text-emerald-400">—</div>
+          </div>
+          <div class="festival-glass rounded-xl p-3 text-center">
+            <div class="text-[11px] text-rose-300">หัวใจรวม</div>
+            <div id="adm-stat-hearts" class="text-xl font-bold text-rose-400">—</div>
+          </div>
+          <div class="festival-glass rounded-xl p-3 text-center">
+            <div class="text-[11px] text-yellow-300">รอตรวจรูป/ข้อความ</div>
+            <div id="adm-stat-pending" class="text-xl font-bold text-yellow-400">—</div>
+          </div>
+          <div class="festival-glass rounded-xl p-3 text-center">
+            <div class="text-[11px] text-orange-300">ถูกรายงาน</div>
+            <div id="adm-stat-reports" class="text-xl font-bold text-orange-400">—</div>
+          </div>
+        </div>
+
+        </section>
+
+        <!-- Moderation -->
+        <div id="adm-panel-moderation" class="hidden festival-glass rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-bold text-amber-300">จัดการและตรวจสอบรายการกระทง/โคมลอย (Moderation)</h3>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="adm-filter-status" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-xs text-white">
+                <option value="">ทุกสถานะ</option>
+                <option value="APPROVED">อนุมัติแล้ว (APPROVED)</option>
+                <option value="HIDDEN">ถูกซ่อน (HIDDEN)</option>
+                <option value="PENDING_AVATAR">รอตรวจรูปโปรไฟล์</option>
+                <option value="REPORTED">รายการที่ถูกรายงาน</option>
+              </select>
+              <select id="adm-filter-type" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-xs text-white">
+                <option value="">ทุกประเภท</option>
+                <option value="KRATHONG">กระทง (KRATHONG)</option>
+                <option value="LANTERN">โคมลอย (LANTERN)</option>
+              </select>
+              <input id="adm-search-input" type="text" placeholder="ค้นหาชื่อ/คำอธิษฐาน..." class="px-3 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-xs text-white" />
+              <button id="btn-adm-refresh-list" type="button" class="px-3 py-1.5 rounded-lg bg-amber-400/20 text-amber-300 text-xs font-semibold">รีเฟรช</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-white/15 text-slate-400">
+                  <th class="py-2.5 px-2">ผู้ปล่อย / รูป</th>
+                  <th class="py-2.5 px-2">ประเภท</th>
+                  <th class="py-2.5 px-2">คำอธิษฐาน</th>
+                  <th class="py-2.5 px-2">ความเป็นส่วนตัว</th>
+                  <th class="py-2.5 px-2">สถานะ / รูป</th>
+                  <th class="py-2.5 px-2">หัวใจ / รายงาน</th>
+                  <th class="py-2.5 px-2 text-right">การจัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="adm-releases-tbody" class="divide-y divide-white/10"></tbody>
+            </table>
+          </div>
+          <div class="flex items-center justify-between gap-3 text-xs">
+            <span id="adm-moderation-page" class="text-slate-400" aria-live="polite">หน้า 1</span>
+            <div class="flex gap-2"><button id="btn-adm-moderation-prev" type="button" class="min-h-11 rounded-lg bg-white/10 px-4 text-slate-200">ก่อนหน้า</button><button id="btn-adm-moderation-next" type="button" class="min-h-11 rounded-lg bg-white/10 px-4 text-slate-200">ถัดไป</button></div>
+          </div>
+        </div>
+
+        <!-- Participation report -->
+        <div id="adm-panel-participation" class="hidden festival-glass rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-amber-300">รายงานผู้เข้าร่วมกิจกรรม</h3>
+              <p class="text-xs text-slate-400 mt-1">Employee ID เป็นข้อมูลที่ผู้เข้าร่วมแจ้งเอง ไม่ใช่การยืนยันตัวตน</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-adm-export-submissions" type="button" class="px-3 py-2 rounded-lg bg-amber-400/20 text-amber-200 text-xs font-semibold">ดาวน์โหลดรายงานการส่งทั้งหมด</button>
+              <button id="btn-adm-export-groups" type="button" class="px-3 py-2 rounded-lg bg-white/10 text-slate-200 text-xs font-semibold">ดาวน์โหลดสรุปผู้เข้าร่วม</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div><label for="adm-report-from" class="block text-slate-300 mb-1">ตั้งแต่ (เวลาไทย)</label><input id="adm-report-from" type="date" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" /></div>
+            <div><label for="adm-report-to" class="block text-slate-300 mb-1">ถึง (เวลาไทย)</label><input id="adm-report-to" type="date" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" /></div>
+            <div><label for="adm-report-type" class="block text-slate-300 mb-1">ประเภท</label><select id="adm-report-type" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white"><option value="">ทั้งหมด</option><option value="KRATHONG">กระทง</option><option value="LANTERN">โคมลอย</option></select></div>
+            <div><label for="adm-report-privacy" class="block text-slate-300 mb-1">ความเป็นส่วนตัว</label><select id="adm-report-privacy" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white"><option value="">ทั้งหมด</option><option value="PUBLIC">Public</option><option value="AVATAR_ONLY">Avatar Only</option><option value="ANONYMOUS">Anonymous</option><option value="PRIVATE">Private (รายการเดิม)</option></select></div>
+            <div><label for="adm-report-moderation" class="block text-slate-300 mb-1">สถานะตรวจสอบ</label><select id="adm-report-moderation" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white"><option value="">ทั้งหมด</option><option value="APPROVED">APPROVED</option><option value="PENDING">PENDING</option><option value="HIDDEN">HIDDEN</option><option value="DELETED">DELETED</option></select></div>
+            <div><label for="adm-report-employee" class="block text-slate-300 mb-1">ค้นหารหัสพนักงาน</label><input id="adm-report-employee" type="search" maxlength="80" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" /></div>
+            <div><label for="adm-report-nickname" class="block text-slate-300 mb-1">ค้นหาชื่อเล่น</label><input id="adm-report-nickname" type="search" maxlength="80" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" /></div>
+            <div id="adm-report-test-filter-wrap" class="hidden"><label for="adm-report-test-data" class="block text-slate-300 mb-1">ข้อมูลทดสอบ</label><select id="adm-report-test-data" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white"><option value="all">ทั้งหมด</option><option value="exclude">ไม่นับข้อมูลทดสอบ</option><option value="only">เฉพาะข้อมูลทดสอบ</option></select></div>
+            <div class="sm:col-span-2 lg:col-span-4 flex items-center gap-3"><button id="btn-adm-report-apply" type="button" class="btn-gold px-5 py-2 text-xs">ใช้ตัวกรอง</button><span id="adm-report-state" role="status" class="text-xs text-slate-400"></span><span id="adm-report-error" role="alert" class="hidden text-xs text-rose-300"></span></div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div class="rounded-xl bg-slate-950/50 p-3"><div class="text-[11px] text-slate-400">กระทง</div><div id="adm-report-krathongs" class="text-xl font-bold text-amber-300">—</div></div>
+            <div class="rounded-xl bg-slate-950/50 p-3"><div class="text-[11px] text-slate-400">โคมลอย</div><div id="adm-report-lanterns" class="text-xl font-bold text-pink-300">—</div></div>
+            <div class="rounded-xl bg-slate-950/50 p-3"><div class="text-[11px] text-slate-400">จำนวนการส่ง</div><div id="adm-report-total" class="text-xl font-bold text-white">—</div></div>
+            <div class="rounded-xl bg-slate-950/50 p-3"><div class="text-[11px] text-slate-400">Guest identities ที่ไม่ซ้ำ</div><div id="adm-report-guests" class="text-xl font-bold text-indigo-200">—</div></div>
+            <div class="rounded-xl bg-slate-950/50 p-3"><div class="text-[11px] text-slate-400">Employee ID ที่ไม่ซ้ำ (ผู้แจ้งเอง)</div><div id="adm-report-employee-count" class="text-xl font-bold text-emerald-200">—</div></div>
+            <div class="rounded-xl bg-slate-950/50 p-3"><div class="text-[11px] text-slate-400">มี Employee ID</div><div id="adm-report-with-employee" class="text-xl font-bold text-emerald-200">—</div></div>
+            <div class="rounded-xl bg-slate-950/50 p-3"><div class="text-[11px] text-slate-400">ไม่มี Employee ID</div><div id="adm-report-without-employee" class="text-xl font-bold text-slate-300">—</div></div>
+            <div class="rounded-xl bg-slate-950/50 p-3"><div class="text-[11px] text-slate-400">หัวใจรวม</div><div id="adm-report-hearts" class="text-xl font-bold text-rose-200">—</div></div>
+          </div>
+          <p id="adm-report-breakdown" class="text-xs text-slate-400"></p>
+
+          <div class="flex flex-wrap gap-2 border-b border-white/10 pb-2">
+            <button id="btn-adm-report-submissions" type="button" class="px-3 py-1.5 rounded-full bg-amber-400 text-slate-950 text-xs font-semibold">รายการการส่ง</button>
+            <button id="btn-adm-report-participants" type="button" class="px-3 py-1.5 rounded-full bg-white/10 text-slate-200 text-xs font-semibold">สรุปผู้เข้าร่วม</button>
+            <label id="adm-report-group-mode-wrap" class="hidden ml-auto flex items-center gap-2 text-xs text-slate-300">จัดกลุ่มตาม<select id="adm-report-group-mode" class="px-2 py-1 rounded bg-slate-900 border border-white/15"><option value="guest">Guest identity</option><option value="employee">Employee ID</option></select></label>
+          </div>
+
+          <div id="adm-report-submissions-view" class="space-y-3">
+            <div class="overflow-x-auto"><table class="w-full min-w-[1000px] text-left text-xs"><thead><tr class="border-b border-white/15 text-slate-400"><th class="p-2">วันที่/เวลา</th><th class="p-2">Release ID</th><th class="p-2">Employee ID</th><th class="p-2">ชื่อเล่น</th><th class="p-2">ประเภท</th><th class="p-2">Template</th><th class="p-2">Privacy</th><th class="p-2">Moderation</th><th class="p-2">Avatar</th><th class="p-2">หัวใจ</th><th class="p-2">Guest reference</th></tr></thead><tbody id="adm-report-submissions-tbody" class="divide-y divide-white/10"></tbody></table></div>
+            <div class="flex justify-between items-center text-xs"><span id="adm-report-submissions-page" class="text-slate-400"></span><div class="flex gap-2"><button id="btn-adm-report-submissions-prev" type="button" class="px-3 py-1 rounded bg-white/10">ก่อนหน้า</button><button id="btn-adm-report-submissions-next" type="button" class="px-3 py-1 rounded bg-white/10">ถัดไป</button></div></div>
+          </div>
+          <div id="adm-report-participants-view" class="hidden space-y-3">
+            <div class="overflow-x-auto"><table class="w-full min-w-[850px] text-left text-xs"><thead><tr class="border-b border-white/15 text-slate-400"><th class="p-2">Employee ID</th><th class="p-2">Guest reference / จำนวน Guest</th><th class="p-2">ชื่อเล่นอ้างอิง</th><th class="p-2">กระทง</th><th class="p-2">โคม</th><th class="p-2">รวม</th><th class="p-2">ครั้งแรก</th><th class="p-2">ล่าสุด</th></tr></thead><tbody id="adm-report-groups-tbody" class="divide-y divide-white/10"></tbody></table></div>
+            <div class="flex justify-between items-center text-xs"><span id="adm-report-groups-page" class="text-slate-400"></span><div class="flex gap-2"><button id="btn-adm-report-groups-prev" type="button" class="px-3 py-1 rounded bg-white/10">ก่อนหน้า</button><button id="btn-adm-report-groups-next" type="button" class="px-3 py-1 rounded bg-white/10">ถัดไป</button></div></div>
+          </div>
+        </div>
+
+        <!-- Sub-panel 2: Festival Settings -->
+        <div id="adm-panel-settings" class="hidden festival-glass rounded-2xl p-5">
+          <h3 class="text-base font-bold text-amber-300 mb-4">ตั้งค่าเทศกาล (Festival Settings)</h3>
+          <form id="form-admin-settings" class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
+            <div>
+              <label for="adm-set-title" class="block text-slate-300 mb-1">ชื่อกิจกรรม</label>
+              <input id="adm-set-title" type="text" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div>
+              <label for="adm-set-status" class="block text-slate-300 mb-1">สถานะการเปิดรับ</label>
+              <select id="adm-set-status" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white">
+                <option value="OPEN">OPEN — เปิดรับการปล่อยปกติ</option>
+                <option value="CLOSED">CLOSED — ปิดรับการปล่อยชั่วคราว</option>
+              </select>
+            </div>
+            <div>
+              <label for="adm-set-start" class="block text-slate-300 mb-1">วันที่เริ่มกิจกรรม (ISO)</label>
+              <input id="adm-set-start" type="text" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div>
+              <label for="adm-set-end" class="block text-slate-300 mb-1">วันที่สิ้นสุดกิจกรรม (ISO)</label>
+              <input id="adm-set-end" type="text" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div>
+              <label class="flex items-center gap-2 text-amber-200 font-medium mt-2">
+                <input id="adm-set-require-code" type="checkbox" class="rounded accent-amber-400 w-4 h-4" />
+                <span>เปิดใช้การจำกัดสิทธิ์ด้วยรหัสกิจกรรม (Require Event Code)</span>
+              </label>
+              <input id="adm-set-event-code" type="text" placeholder="ตั้งรหัส Event Code ใหม่ (เว้นว่างหากไม่เปลี่ยน)" class="w-full mt-2 px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div>
+              <label for="adm-set-max-per-type" class="block text-slate-300 mb-1">จำนวนครั้งที่ปล่อยได้ต่อประเภทต่อคน</label>
+              <input id="adm-set-max-per-type" type="number" min="1" max="50" value="1" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div>
+              <label for="adm-set-max-desktop" class="block text-slate-300 mb-1">จำนวนวัตถุสูงสุดในฉาก (Desktop)</label>
+              <input id="adm-set-max-desktop" type="number" min="6" max="60" value="32" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div>
+              <label for="adm-set-max-mobile" class="block text-slate-300 mb-1">จำนวนวัตถุสูงสุดในฉาก (Mobile)</label>
+              <input id="adm-set-max-mobile" type="number" min="4" max="30" value="16" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div>
+              <label for="adm-set-anim-sec" class="block text-slate-300 mb-1">ระยะเวลา Animation ต่อรอบ (วินาที)</label>
+              <input id="adm-set-anim-sec" type="number" min="20" max="300" value="90" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div>
+              <label for="adm-set-retention-days" class="block text-slate-300 mb-1">ระยะเวลาจัดเก็บข้อมูล Data Retention (วัน)</label>
+              <input id="adm-set-retention-days" type="number" min="1" max="365" value="90" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="flex items-center gap-2 text-slate-200">
+                <input id="adm-set-auto-avatar" type="checkbox" class="rounded accent-amber-400 w-4 h-4" />
+                <span>อนุมัติรูปโปรไฟล์อัตโนมัติ (หากปิด รูปที่ผู้ใช้อัปโหลดจะแสดงเป็น Default Avatar ต่อสาธารณะจนกว่า Admin จะกดอนุมัติ)</span>
+              </label>
+            </div>
+            <div class="sm:col-span-2 pt-2">
+              <button id="btn-save-settings" type="submit" class="btn-gold px-6 py-2.5 text-sm">บันทึกการตั้งค่าเทศกาล</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Sub-panel 3: Template Management -->
+        <div id="adm-panel-templates" class="hidden festival-glass rounded-2xl p-5 space-y-5">
+          <h3 class="text-base font-bold text-amber-300">จัดการแม่แบบกระทงและโคมลอย (Template Management)</h3>
+          <form id="form-adm-new-template" class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-950/60 p-3.5 rounded-xl border border-white/10 text-xs">
+            <select id="adm-tpl-type" class="px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white">
+              <option value="KRATHONG">กระทง (KRATHONG)</option>
+              <option value="LANTERN">โคมลอย (LANTERN)</option>
+            </select>
+            <input id="adm-tpl-name" type="text" placeholder="ชื่อแม่แบบใหม่..." required class="px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            <input id="adm-tpl-desc" type="text" placeholder="คำอธิบายสั้น ๆ..." class="px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white" />
+            <button id="btn-adm-add-template" type="submit" class="btn-gold px-4 py-2 text-xs">+ เพิ่ม Template</button>
+          </form>
+          <div id="adm-templates-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+
+
+        </div>
+
+        <section id="x-admin" class="hidden space-y-3"></section>
+        </section>
+        <section id="admin-audit-panel" class="hidden festival-glass rounded-2xl p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-base font-bold text-amber-300">ประวัติการดำเนินการ (Audit Logs)</h3>
+            <label class="text-xs text-slate-300">ขอบเขต
+              <select id="adm-audit-scope" class="ml-2 px-3 py-2 rounded-lg bg-slate-900 border border-white/15 text-white">
+                <option value="all">All Logs</option>
+                <option value="global">Global</option>
+                <option value="event:loykrathong">Loy Krathong</option>
+                <option value="event:xmas-2027">Xmas</option>
+                <option value="unclassified">Unclassified Legacy Logs</option>
+              </select>
+            </label>
+          </div>
+          <div id="adm-audit-logs-list" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
+          <div class="flex items-center justify-between">
+            <span id="adm-audit-pagination" class="text-xs text-slate-400"></span>
+            <button id="btn-adm-audit-next" type="button" class="px-3 py-1 rounded bg-white/10 text-xs">รายการเก่ากว่า</button>
+          </div>
+        </section>
+
+      </div>
+    </section>
+
+    <section id="view-xmas" class="hidden" aria-labelledby="xmas-heading">
+      <div id="x-stage" role="img" aria-label="ต้นคริสต์มาสประดับไฟ ดาวและของขวัญกลางหมู่บ้านหิมะ"></div>
+      <h1 id="xmas-heading"><em></em><span></span></h1>
+      <p id="winter-greeting"></p>
+      <div class="winter-tools"><button id="winter-audio">เสียง</button><button id="winter-help">วิธีเข้าร่วม</button></div>
+      <aside id="winter-count"></aside>
+      <nav class="winter-actions" aria-label="คำอวยพร">
+        <button id="winter-find" aria-label="ค้นหาคำอวยพร">ค้นหา</button>
+        <button id="winter-create" disabled>แขวนคำอวยพร</button>
+        <button id="winter-fire" hidden disabled>ยิงพลุ</button>
+        <button id="winter-mine" aria-label="คำอวยพรของฉัน">ของฉัน</button>
+      </nav>
+      <dialog id="winter-dialog" aria-label="คำอวยพรวันคริสต์มาส"></dialog>
+      <button id="btn-xmas-admin" type="button" aria-label="เข้าสู่ Admin">Admin</button>
+      <p id="x-note" role="status">กำลังโหลดฉาก…</p>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL 1: INTERACTIVE RELEASE STAGE (F06) ==================== -->
+  <div id="release-stage-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="festival-glass rounded-3xl max-w-lg w-full p-5 text-center space-y-4 border border-amber-400/40">
+      <h3 id="release-stage-title" class="text-xl font-bold text-amber-300">ตั้งจิตอธิษฐานและปล่อยกระทงลงสู่สายน้ำ</h3>
+      <p id="release-stage-instruction" class="text-xs sm:text-sm text-slate-200">
+        แตะหรือลากที่ภาพด้านล่าง หรือกดปุ่มปล่อยเพื่อส่งคำอธิษฐานเข้าสู่ Live Festival
+      </p>
+      <div class="relative w-full aspect-square max-w-[320px] mx-auto rounded-2xl overflow-hidden border border-amber-400/40 bg-slate-950">
+        <canvas id="release-stage-canvas" width="360" height="360" class="w-full h-full block cursor-pointer"></canvas>
+      </div>
+      <div class="flex items-center justify-center gap-3">
+        <button id="btn-cancel-release-stage" type="button" class="px-5 py-2.5 rounded-full text-xs sm:text-sm bg-white/10 text-slate-300 hover:bg-white/20">ย้อนกลับไปแก้ไข</button>
+        <button id="btn-trigger-release" type="button" class="btn-gold px-7 py-2.5 text-sm sm:text-base">✨ ปล่อยคำอธิษฐานเลย</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-release-quota" class="hidden fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="release-quota-title">
+    <div class="festival-glass rounded-2xl max-w-lg w-full max-h-[calc(100dvh-1.5rem)] overflow-y-auto p-5 space-y-4 border border-amber-400/40">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="release-quota-title" class="text-lg font-bold text-amber-300">ใช้สิทธิ์รายการนี้ครบแล้ว</h3>
+          <p id="release-quota-summary" class="text-sm text-slate-200 mt-1"></p>
+        </div>
+        <button id="btn-close-release-quota" type="button" class="w-11 h-11 shrink-0 rounded-full bg-white/10 text-slate-200 hover:bg-white/20" aria-label="ปิด">✕</button>
+      </div>
+      <div class="space-y-3 text-sm text-slate-200 leading-relaxed">
+        <p><strong class="text-amber-200">ต้องการเปลี่ยนรายการเดิม:</strong> ไปที่เมนู “เพิ่มเติม” → “คำอธิษฐานของฉัน” แล้วเลือกลบกระทงหรือโคมเดิม รายการที่ลบจะหายจาก Live และกู้คืนไม่ได้ เมื่อสิทธิ์ว่างแล้วจึงส่งใหม่ได้</p>
+        <p><strong class="text-amber-200">มีคนอื่นใช้คอมเครื่องนี้:</strong> ให้เปิดเว็บไซต์ด้วย Browser Profile ของผู้ใช้นั้น รายการใหม่จะใช้สิทธิ์แยกและรายการเดิมจะยังอยู่ใน Profile เดิม</p>
+        <p class="text-xs text-slate-400">ระบบนับสิทธิ์แยกประเภทตาม Browser Profile/guest session ไม่ได้ยืนยันตัวบุคคลด้วย Employee ID</p>
+      </div>
+      <div class="flex flex-wrap justify-end gap-2">
+        <button id="btn-quota-go-wishes" type="button" class="btn-gold min-h-11 px-4 py-2 text-sm">ไปที่คำอธิษฐานของฉัน</button>
+        <button id="btn-close-release-quota-secondary" type="button" class="min-h-11 px-4 py-2 rounded-full bg-white/10 text-slate-200 text-sm hover:bg-white/20">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: RELEASE DETAIL POPUP (SECTION 5.7 & 5.8) ==================== -->
+  <div id="modal-release-detail" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="festival-glass rounded-3xl max-w-md w-full p-5 sm:p-6 relative border border-amber-400/40 space-y-4">
+      <button id="btn-close-detail-modal" type="button" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 text-slate-200 hover:bg-white/20 flex items-center justify-center">✕</button>
+
+      <div class="flex items-center gap-3.5">
+        <div id="detail-avatar-box" class="w-16 h-16 rounded-full border-2 border-amber-400 bg-indigo-950 flex items-center justify-center text-2xl overflow-hidden shrink-0">🪷</div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="detail-type-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-semibold">🪷 กระทง</span>
+            <span id="detail-mine-badge" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 font-semibold">ของฉัน</span>
+          </div>
+          <h4 id="detail-nickname" class="text-lg font-bold text-white truncate mt-0.5">ผู้ร่วมเทศกาล</h4>
+          <div id="detail-template-name" class="text-xs text-amber-200/80 truncate">กระทงใบตองกลีบบัวโบราณ</div>
+        </div>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-slate-950/80 border border-amber-400/20">
+        <p id="detail-wish-text" class="text-sm sm:text-base text-amber-50 leading-relaxed break-words"></p>
+        <div id="detail-created-at" class="text-[11px] text-slate-400 mt-2 text-right"></div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="btn-detail-heart" type="button" class="flex-1 py-2.5 px-4 rounded-full font-bold text-sm bg-rose-500/25 text-rose-200 border border-rose-400/40 hover:bg-rose-500/40 transition flex items-center justify-center gap-2">
+          <span>❤️ ส่งหัวใจ</span>
+          <span id="detail-heart-count" class="px-2 py-0.5 rounded-full bg-slate-950/60 text-xs">0</span>
+        </button>
+        <button id="btn-detail-souvenir" type="button" class="py-2.5 px-4 rounded-full text-xs sm:text-sm font-semibold bg-amber-400/20 text-amber-300 border border-amber-400/40 hover:bg-amber-400/30 transition">
+          🖼️ ภาพที่ระลึก
+        </button>
+        <button id="btn-detail-report" type="button" class="py-2.5 px-3 rounded-full text-xs bg-white/5 text-slate-400 hover:text-rose-300 hover:bg-white/10 transition" title="รายงานความไม่เหมาะสม">
+          🚩 รายงาน
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: SOUVENIR GENERATOR (SECTION 7) ==================== -->
+  <div id="modal-souvenir" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+    <div class="festival-glass rounded-3xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-4 text-center border border-amber-400/40">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base sm:text-lg font-bold text-amber-300">การ์ดภาพที่ระลึก (Souvenir Card)</h3>
+        <button id="btn-close-souvenir-modal" type="button" class="w-11 h-11 shrink-0 rounded-full bg-white/10 text-slate-200 hover:bg-white/20" aria-label="ปิดการ์ดภาพที่ระลึก">✕</button>
+      </div>
+      <div class="w-full max-w-[420px] mx-auto rounded-2xl overflow-hidden border border-amber-400/40 shadow-xl bg-slate-950">
+        <canvas id="souvenir-canvas" width="720" height="900" class="w-full h-auto max-h-[calc(100dvh-10rem)] block"></canvas>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <button id="btn-download-souvenir-png" type="button" class="btn-gold min-h-11 px-5 py-2.5 text-xs sm:text-sm">⬇️ ดาวน์โหลด PNG</button>
+        <button id="btn-share-souvenir-link" type="button" class="min-h-11 px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold bg-white/10 text-amber-200 hover:bg-white/20">🔗 คัดลอกลิงก์แชร์</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: REPORT INAPPROPRIATE CONTENT ==================== -->
+  <div id="modal-report" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="festival-glass rounded-2xl max-w-sm w-full p-5 space-y-3 border border-rose-400/30">
+      <h3 class="text-base font-bold text-rose-300">🚩 รายงานรายการที่ไม่เหมาะสม</h3>
+      <p class="text-xs text-slate-300">ระบุเหตุผลเพื่อให้ผู้ดูแลระบบตรวจสอบข้อความหรือรูปภาพของรายการนี้</p>
+      <input id="input-report-reason" type="text" maxlength="160" placeholder="เช่น คำพูดไม่สุภาพ, รูปไม่เหมาะสม..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs text-white" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btn-cancel-report" type="button" class="px-4 py-1.5 rounded-full text-xs bg-white/10 text-slate-300">ยกเลิก</button>
+        <button id="btn-submit-report" type="button" class="px-4 py-1.5 rounded-full text-xs font-semibold bg-rose-500 text-white">ส่งรายงาน</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: EVENT CODE GATE ==================== -->
+  <div id="modal-event-code" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="festival-glass rounded-2xl max-w-sm w-full p-6 space-y-4 text-center border border-amber-400/40">
+      <div class="text-3xl">🎟️</div>
+      <h3 class="text-lg font-bold text-amber-300">กรอกรหัสเข้าร่วมกิจกรรม (Event Code)</h3>
+      <p class="text-xs text-slate-300">กิจกรรมนี้จำกัดเฉพาะพนักงานภายในบริษัท กรุณากรอกรหัสกิจกรรมเพื่อสร้างกระทงหรือโคมลอย</p>
+      <input id="input-event-code" type="text" placeholder="กรอกรหัส Event Code..." class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-amber-400/40 text-center text-sm font-bold uppercase tracking-widest text-white" />
+      <div class="flex justify-center gap-2">
+        <button id="btn-cancel-event-code" type="button" class="px-4 py-2 rounded-full text-xs bg-white/10 text-slate-300">เข้าชมอย่างเดียว</button>
+        <button id="btn-verify-event-code" type="button" class="btn-gold px-6 py-2 text-xs">ยืนยันรหัส</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 6: MY RELEASE SELECTOR (WHEN BOTH KRATHONG & LANTERN EXIST) ==================== -->
+  <div id="modal-my-selector" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="festival-glass rounded-2xl max-w-md w-full p-5 space-y-3 border border-amber-400/40">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-amber-300">🎯 เลือกรายการของคุณที่ต้องการโฟกัส</h3>
+        <button id="btn-close-my-selector" type="button" class="w-7 h-7 rounded-full bg-white/10 text-slate-300">✕</button>
+      </div>
+      <div id="my-selector-list" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <div id="modal-lookup" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="lookup-title">
+    <div class="festival-glass rounded-2xl max-w-md w-full p-5 space-y-4 border border-amber-400/40">
+      <div class="flex items-center justify-between"><h2 id="lookup-title" class="text-lg font-bold text-amber-300">ค้นหากระทง/โคม</h2><button id="btn-close-lookup" type="button" aria-label="ปิด" class="px-3 py-1 rounded-full bg-white/10">✕</button></div>
+      <div id="lookup-own-code" class="hidden space-y-3 text-center">
+        <p id="lookup-release-title" class="text-base font-semibold text-amber-200"></p>
+        <canvas id="lookup-release-preview" width="360" height="360" class="hidden w-full max-w-[240px] mx-auto rounded-2xl border border-amber-400/30" aria-label="ภาพกระทงหรือโคมที่ปล่อยแล้ว"></canvas>
+        <div class="space-y-1"><p class="text-sm">รหัสค้นหาของคุณ</p><code id="lookup-code-display" class="block break-all text-amber-200"></code></div>
+        <button id="btn-copy-lookup" type="button" class="btn-gold min-h-11 px-4 py-2 text-sm">คัดลอกรหัส</button>
+        <p class="text-xs text-slate-300">รหัสนี้ใช้ค้นหา ไม่ใช่สิทธิ์ในการจัดการรายการ</p>
+      </div>
+      <form id="form-lookup" class="space-y-2"><label for="input-lookup" class="block text-sm">กรอกรหัสค้นหา</label><input id="input-lookup" maxlength="32" required autocomplete="off" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-white/20 text-white" /><button type="submit" class="btn-gold px-4 py-2 text-sm">ค้นหา</button></form>
+      <div id="lookup-result" class="hidden space-y-2" aria-live="polite"><p id="lookup-summary" class="text-sm break-words"></p><button id="btn-lookup-detail" type="button" class="px-4 py-2 rounded-full bg-white/10 text-sm">ดูรายละเอียด</button> <button id="btn-lookup-live" type="button" class="btn-gold px-4 py-2 text-sm">ดูใน Live Festival</button></div>
+      <p id="lookup-error" class="text-sm text-rose-300" role="status"></p>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <script src="src/xSettings.js"></script>
+  <script src="src/xWishes.js"></script>
+  <script src="src/xAdmin.js"></script>
+  <script src="platform/main.js?v=events-admin-1"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "loy-krathong-online-festival",
+  "version": "1.0.0",
+  "description": "Loy Krathong Online — Aconnect คืนแห่งคำอธิษฐาน (Interactive Virtual Festival Full-Stack Application V1)",
+  "private": true,
+  "scripts": {
+    "start": "node --env-file=.env backend/src/server.js",
+    "dev": "node --env-file=.env backend/src/server.js",
+    "test": "node --env-file=.env tests/api_and_ac_tests.js",
+    "test:avatar-privacy-cache": "node tests/avatar_privacy_cache_test.js",
+    "test:e2e": "python3 tests/browser_e2e_test.py"
+  },
+  "engines": {
+    "node": ">=20.6.0"
+  },
+  "dependencies": {
+    "mongodb": "^7.8.0"
+  }
+}

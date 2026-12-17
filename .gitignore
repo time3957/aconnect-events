@@ -1,0 +1,25 @@
+.env
+.env.*
+!.env.example
+node_modules/
+*.log
+/storage/
+/backend/data/
+/backend/storage/
+/docs/Demo/
+
+# Local development, test outputs and archived workspaces
+/backups/
+/evidence/
+/phase*-screenshots/
+/scene-isolated/
+/scene-optimized/
+/docs/verification/
+.superpowers/
+__pycache__/
+*.py[cod]
+*.zip
+*.pem
+*.key
+
+/docs/ENVIRONMENT.md

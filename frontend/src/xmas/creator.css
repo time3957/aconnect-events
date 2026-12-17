@@ -1,0 +1,31 @@
+#winter-dialog:has(form.wc) {width:min(94vw,620px);max-height:92dvh;padding:0;overflow:auto;background:#0c2236;color:#fff7e7;border:1px solid #ccad73;border-radius:24px}
+#winter-dialog .wc {margin:0;line-height:1.55;text-align:left}
+#winter-dialog .wc [hidden] {display:none}
+#winter-dialog .wc :is(header,footer) {position:sticky;z-index:2;background:#0b2034f7;padding:12px 22px}
+#winter-dialog .wc header {top:0;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff20}
+#winter-dialog .wc header button {background:none;color:white;font-size:26px;padding:0;min-width:44px;height:44px;border:0}
+#winter-dialog .wc h2 {font-size:22px;margin:0;color:#ffe0a0}
+#winter-dialog .wc h3 {font-size:16px;color:#ffe0a0;margin:16px 0 6px}
+#winter-dialog .wc fieldset {padding:0 22px;border:0;min-width:0;margin:0}
+#winter-dialog .wc label {display:block;font-size:15px;cursor:pointer}
+#winter-dialog .wc :is(input:not([type=radio],[type=checkbox]),select,textarea) {display:block;box-sizing:border-box;width:100%;min-width:0;margin:5px 0 12px;border:1px solid #49637a;border-radius:12px;background:#081a2b;color:#fff;padding:10px;font:inherit;font-size:16px;scroll-margin:90px}
+#winter-dialog .wc textarea {resize:vertical}
+#winter-dialog .wc :is(.wc-options,.wc-faces,.wc-pair) {display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#winter-dialog .wc .wc-faces {grid-template-columns:repeat(auto-fill,minmax(62px,1fr));margin-bottom:12px}
+#winter-dialog .wc .wc-pair {grid-template-columns:repeat(auto-fit,minmax(min(100%,174px),1fr))}
+#winter-dialog .wc [type=radio] {position:absolute;opacity:0;width:1px;height:1px}
+#winter-dialog .wc label span {display:grid;place-items:center;border-radius:14px;background:#1b364b;border:2px solid transparent}
+#winter-dialog .wc label span img {width:100%;height:clamp(51px,13vw,72px);object-fit:contain;padding:4px;box-sizing:border-box}
+#winter-dialog .wc [type=radio]:checked+span {border-color:#ffd789;background:#654529}
+#winter-dialog .wc [type=radio]:focus-visible+span {outline:3px solid white}
+#winter-dialog .wc section {border-radius:18px;background:radial-gradient(ellipse at top,#26574f,#103541);padding:12px;text-align:center;margin:16px 0;overflow-wrap:anywhere}
+#winter-dialog .wc section img {width:88px;height:88px;object-fit:contain;display:inline-block;vertical-align:middle}
+#winter-dialog .wc section .wc-face {width:56px;height:56px;border-radius:50%;background:#fff4dc;object-fit:cover}
+#winter-dialog .wc strong {display:block;color:#ffda93}
+#winter-dialog .wc p {white-space:pre-wrap;margin:4px 0}
+#winter-dialog .wc footer {bottom:0;border-top:1px solid #ffffff20}
+#winter-dialog .wc [role=alert] {color:#ffb1aa;overflow-wrap:anywhere}
+#winter-dialog .wc [type=submit] {width:100%;border-radius:24px;background:#ffda93;color:#352310;font:inherit;font-weight:700;border:0;padding:11px;cursor:pointer}
+#winter-dialog .wc [type=submit]:disabled {opacity:.6}
+
+#winter-dialog .wc .wc-options span:not(:has(img)) {min-height:70px;text-align:center;font-size:12px;overflow-wrap:anywhere;padding:4px}

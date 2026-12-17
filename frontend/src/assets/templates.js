@@ -1,0 +1,1 @@
+../loykrathong/templates.js
