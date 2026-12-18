@@ -56,7 +56,7 @@
     const toggle = (key, label, on) => '<label><input type="checkbox" name="' + key + '" ' + (on ? 'checked' : '') + '> ' + label + '</label>';
     const options = (values, selected) => values.map(([value, label]) =>
       '<option value="' + value + '"' + (value === selected ? ' selected' : '') + '>' + label + '</option>').join('');
-    const rules = !s?.maxReleasesPerTypePerGuest ? '<p>รอ Backend รุ่นใหม่เพื่อใช้สิทธิ์ตาม Guest</p>' : '<p>Guest แต่ละรายแขวนคำอวยพรได้ 1 ครั้ง และยิงพลุได้ 1 ครั้ง ใช้สิทธิ์ใดก่อนก็ได้ ระบบตรวจจากคุกกี้ของเบราว์เซอร์</p><p>รหัสพนักงานไม่บังคับและซ้ำได้ ใช้ประกอบการจับรางวัลเท่านั้น ผู้จัดตรวจรหัสซ้ำก่อนจับรางวัล</p>';
+    const rules = !s?.maxReleasesPerTypePerGuest ? '<p>รอ Backend รุ่นใหม่เพื่อใช้สิทธิ์ตาม Guest</p>' : '<p>Guest แต่ละรายแขวนคำอวยพรได้ 1 ครั้ง และส่งคำอวยพรพลุได้ 1 ครั้งใน Wish Mode ใช้สิทธิ์ใดก่อนก็ได้ ระบบตรวจจากคุกกี้ของเบราว์เซอร์</p><p>รหัสพนักงานไม่บังคับและซ้ำได้ ใช้ประกอบการจับรางวัลเท่านั้น ผู้จัดตรวจรหัสซ้ำก่อนจับรางวัล</p>';
     let changed = false;
     function editor(host, content, submit) {
       host.innerHTML = '<form id="x-editor" class="x-card">' + content +
@@ -76,7 +76,7 @@
       const flags = { requireNickname:'บังคับชื่อเล่น', allowPhotoUpload:'อัปโหลดรูปได้',
         allowCustomWish:'เขียนคำอวยพรเองได้', allowPresetWish:'ใช้คำอวยพรสำเร็จรูปได้', autoApproveAvatar:'อนุมัติรูปอัตโนมัติ',
         autoApproveText:'อนุมัติข้อความอัตโนมัติ', restoreQuotaOnDelete:'คืนสิทธิ์เมื่อเจ้าของลบรายการ' };
-      const effects = { snowEnabled:'แสดงหิมะ', fireworksEnabled:'แสดงพลุ', animationEnabled:'เปิดภาพเคลื่อนไหว', soundEnabled:'อนุญาตให้เปิดเสียง' };
+      const effects = { snowEnabled:'แสดงหิมะ', fireworksEnabled:'พลุอัตโนมัติและพลุฉลองหลังแขวน', animationEnabled:'เปิดภาพเคลื่อนไหว', soundEnabled:'อนุญาตให้เปิดเสียง' };
       const privacy = { PUBLIC:'สาธารณะ', AVATAR_ONLY:'เฉพาะ Avatar', ANONYMOUS:'ไม่ระบุตัวตน', PRIVATE:'ส่วนตัว' };
       const labels = {eventYear:'ปีของกิจกรรม (Event Year)',heroTitle:'หัวเรื่องหลัก',
         heroSubtitleEn:'คำโปรยภาษาอังกฤษ',heroSubtitleTh:'คำโปรยภาษาไทย',pageTitle:'ชื่อแท็บเบราว์เซอร์'};
@@ -132,14 +132,22 @@
       return;
     }
     if (tab === 'activities') {
-      editor(root, rules + '<div class="x-form">' + types.map((key,i) => '<div class="x-card"><h3>' +
-        ['Christmas Tree','New Year Fireworks'][i] + '</h3>' + toggle(key,'เปิดใช้งาน ' + key,s.activities[key].enabled) +
-        '<p>สถานะปัจจุบัน · ' + (s.activities[key].enabled ? 'เปิด' : 'ปิด') + '</p></div>').join('') +
-        '</div><p>การปิดกิจกรรมจะเก็บรายการเดิมไว้</p>', e => {
-        const activities = Object.fromEntries(types.filter(k => e[k].checked !== s.activities[k].enabled).map(k => [k,{ enabled:e[k].checked }]));
-        if (!Object.keys(activities).length) throw Error('ยังไม่ได้เปลี่ยนสถานะกิจกรรม');
-        return save('/settings',{ settings:{ activities } });
-      });
+      const mode=s.activities.FIREWORK.enabled?(s.fireworkMode||'FREE'):'OFF';
+      const form=editor(root, rules + '<div class="x-form"><div class="x-card"><h3>Christmas Tree</h3>'+
+        toggle('ORNAMENT','เปิดให้แขวนคำอวยพร',s.activities.ORNAMENT.enabled)+'</div>'+
+        '<div class="x-card"><h3>พลุปีใหม่</h3><label>โหมดการยิงพลุ<select name="mode">'+
+        options([['FREE','Free Play · ยิงเล่น'],['WISH','Wish Mode · ส่งคำอวยพร'],['OFF','ปิดปุ่มยิงพลุ']],mode)+
+        '</select></label><label>เวลารอยิงซ้ำ<select name="cooldown">'+
+        options(['3','4','5'].map(n=>[n,n+' วินาที']),String(s.fireworkCooldown||3))+
+        '</select></label><p>Free Play แสดงเฉพาะจอผู้ยิง ไม่บันทึกสถิติหรือใช้สิทธิ์</p>'+
+        '<p>ตั้งค่าพลุอัตโนมัติแยกในรอบกิจกรรมและตกแต่งฉาก</p></div></div>', e=>{
+          const settings={activities:{ORNAMENT:{enabled:e.ORNAMENT.checked},FIREWORK:{enabled:e.mode.value!=='OFF'}},
+            fireworkCooldown:Number(e.cooldown.value)};
+          if(e.mode.value!=='OFF')settings.fireworkMode=e.mode.value;
+          return save('/settings',{settings});
+        });
+      const sync=()=>{form.elements.cooldown.parentElement.hidden=form.elements.mode.value!=='FREE';};
+      form.elements.mode.onchange=sync;sync();
       return;
     }
     if (tab === 'schedule') {

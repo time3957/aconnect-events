@@ -44,6 +44,6 @@ require('node:test')('Christmas creator and souvenir Chrome',async t=>{
     await send('Emulation.setDeviceMetricsOverride',{width:360,height:720,deviceScaleFactor:1,mobile:false},sessionId);
     const result=await send('Runtime.evaluate',{expression:'window.verify()',awaitPromise:true,returnByValue:true},sessionId);
     assert.ok(!result.exceptionDetails,result.exceptionDetails?.exception?.description);
-    assert.deepEqual(result.result.value,[true,'ornament_christmas_star','image/png',1080,1920]);
+    assert.deepEqual(result.result.value,[true,'ornament_christmas_star','image/png',1080,1350]);
   }finally{chrome.kill();await once(chrome,'exit');}
 });

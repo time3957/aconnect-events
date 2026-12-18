@@ -1,5 +1,24 @@
 import { fallbackImage, avatarUrl, decorationUrl, setAvatarCatalog } from './souvenir.js';
 
+// Match the centered cover preview and the server's largest avatar variant.
+async function avatarBlob(url) {
+  const image = new Image();
+  image.src = url;
+  try { await image.decode(); }
+  catch { throw Error('อ่านรูปไม่ได้ กรุณาเลือกรูปใหม่'); }
+  const w = image.naturalWidth, h = image.naturalHeight;
+  const side = Math.min(w,h);
+  if (side < 16) throw Error('กรุณาเลือกรูปขนาดอย่างน้อย 16 × 16 พิกเซล');
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(side,256);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image,(w-side)/2,(h-side)/2,side,side,0,0,canvas.width,canvas.height);
+  const blob = await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.92));
+  if (!blob) throw Error('ย่อรูปไม่สำเร็จ กรุณาเลือกรูปใหม่');
+  return blob;
+}
+
 const privacy = {
   PUBLIC:'สาธารณะ • แสดงชื่อและรูปที่อนุมัติแล้ว',
   AVATAR_ONLY:'แสดงชื่อและอวตารสำเร็จรูป',
@@ -23,9 +42,11 @@ export function openCreator({type="ORNAMENT",guestPolicy=true,onQuota,dialog,fes
     <fieldset>
       <h3>1 · เลือก${fire?"รูปแบบพลุ":"เครื่องประดับ"}</h3><div class="wc-options"></div>
       <h3>2 · เลือกอวตาร</h3><div class="wc-faces"></div>
-      <div class="wc-upload"><label>หรือใช้รูปของคุณ (JPG, PNG, WebP ไม่เกิน 5 MB)
-        <input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
-        <label hidden><input type="checkbox" name="consent"> ฉันมีสิทธิ์ใช้รูปและยินยอมให้อัปโหลดและแสดงตามการตั้งค่าความเป็นส่วนตัว</label>
+      <div class="wc-upload">
+        <label for="wc-photo">หรือใช้รูปของคุณ · JPG, PNG, WebP ไม่เกิน 5 MB</label>
+        <small id="wc-photo-note">เมื่อส่งพร้อมรูป คุณยืนยันว่ามีสิทธิ์ใช้รูปและยินยอมให้อัปโหลดและแสดงตามความเป็นส่วนตัวที่เลือก</small>
+        <input id="wc-photo" type="file" name="photo" accept="image/png,image/jpeg,image/webp" aria-describedby="wc-photo-note">
+        <button type="button" class="wc-remove-photo" hidden>เอารูปออก</button>
       </div>
       <h3>3 · ข้อมูลผู้ส่ง</h3>
       <div class="wc-pair"><label>ชื่อที่แสดง<input name="nickname" maxlength="30"></label>
@@ -90,34 +111,50 @@ export function openCreator({type="ORNAMENT",guestPolicy=true,onQuota,dialog,fes
   f.nickname.required = settings.requireNickname;
   f.eventCode.required = settings.requireEventCode && !accessGranted;
   f.eventCode.parentElement.hidden = !f.eventCode.required;
-  if (settings.allowCustomWish) f.preset.add(new Option('เขียนเอง หรือเลือกคำอวยพรสำเร็จรูป',''));
+  if (settings.allowCustomWish) {
+    const prompt = new Option('เลือกคำอวยพรสำเร็จรูป (แก้ไขได้)', '', true, true);
+    prompt.disabled = true;
+    f.preset.add(prompt);
+  }
   presets.forEach(p => f.preset.add(new Option(p.wishText,p.id)));
   f.preset.hidden = !presets.length;
+  f.wishText.required = settings.allowCustomWish;
+  f.wishText.readOnly = !settings.allowCustomWish;
+  const selectedWish = () => presets.find(p => p.id === f.preset.value)?.wishText;
+  f.wishText.value = selectedWish() || '';
+  f.preset.onchange = () => {
+    f.wishText.value = selectedWish() || '';
+    render();
+  };
+  f.wishText.oninput = () => {
+    if (settings.allowCustomWish && f.preset.value) f.preset.value = '';
+  };
   settings.allowedVisibilities.forEach(v => f.visibility.add(new Option(privacy[v],v)));
   function updatePhoto() {
     if (preview) URL.revokeObjectURL(preview);
     uploaded = null;
     const file = f.photo.files[0];
-    const valid = file && ['image/jpeg','image/png','image/webp'].includes(file.type) && file.size <= 5*1024*1024;
+    const valid = settings.allowPhotoUpload && file && ['image/jpeg','image/png','image/webp'].includes(file.type) && file.size <= 5*1024*1024;
     preview = valid ? URL.createObjectURL(file) : null;
     f.photo.setCustomValidity(file && !valid ? 'เลือก JPG, PNG หรือ WebP ไม่เกิน 5 MB' : '');
-    f.consent.parentElement.hidden = !valid;
-    f.consent.required = !!valid;
-    f.consent.checked = false;
+    find('.wc-remove-photo').hidden = !file;
     render();
   }
   f.photo.onchange = updatePhoto;
+  find('.wc-remove-photo').onclick = () => {
+    f.photo.value = '';
+    updatePhoto();
+    f.photo.focus();
+  };
   find('.wc-item').onerror=e=>fallbackImage(e.target,true);
   find('.wc-face').onerror=e=>fallbackImage(e.target);
   function render() {
-    f.wishText.hidden = !!f.preset.value;
-    f.wishText.required = !f.preset.value;
     if(fire) find('.wc-item').hidden=true;
     else find('.wc-item').src = decorationUrl(f.templateId.value);
     find('.wc-face').src = (f.visibility.value === 'PUBLIC' && preview) ||
       avatarUrl({defaultAvatarId:f.defaultAvatarId.value},base);
     find('strong').textContent = f.visibility.value === 'ANONYMOUS' ? 'ไม่ประสงค์ออกนาม' : f.nickname.value.trim() || 'ผู้ร่วมเทศกาล';
-    find('section p').textContent = presets.find(p => p.id === f.preset.value)?.wishText || f.wishText.value.trim() || 'ตัวอย่างคำอวยพร';
+    find('section p').textContent = f.wishText.value.trim() || 'ตัวอย่างคำอวยพร';
   }
   form.oninput = render;
   form.onsubmit = async event => {
@@ -129,7 +166,8 @@ export function openCreator({type="ORNAMENT",guestPolicy=true,onQuota,dialog,fes
       errorBox.textContent = 'ตรวจสอบรหัสพนักงาน ใช้ตัวอักษรภาษาอังกฤษหรือตัวเลข';
       return;
     }
-    if ((!nickname && settings.requireNickname) || (!f.preset.value && !f.wishText.value.trim())) {
+    const wishText = f.wishText.value.trim();
+    if ((!nickname && settings.requireNickname) || !wishText) {
       errorBox.textContent = 'กรุณากรอกชื่อและคำอวยพร';
       return;
     }
@@ -146,8 +184,11 @@ export function openCreator({type="ORNAMENT",guestPolicy=true,onQuota,dialog,fes
         f.eventCode.parentElement.hidden = true;
         f.eventCode.value = '';
       }
-      if (preview && f.consent.checked && !uploaded) {
-        const file = f.photo.files[0];
+      if (preview && !uploaded) {
+        submit.textContent = 'กำลังเตรียมรูป…';
+        const file = await avatarBlob(preview);
+        if (signal?.aborted || !dialog.open) return;
+        submit.textContent = 'กำลังส่ง…';
         const result = await api('/uploads/avatar',{method:'POST',body:file,headers:{'Content-Type':file.type}});
         uploaded = result.avatarAsset?.id;
         if (!uploaded) throw new Error('อัปโหลดรูปไม่สำเร็จ');
@@ -156,7 +197,7 @@ export function openCreator({type="ORNAMENT",guestPolicy=true,onQuota,dialog,fes
         type,templateId:f.templateId.value,defaultAvatarId:f.defaultAvatarId.value,
         nickname,employeeId:employeeId || null,visibility:f.visibility.value,idempotencyKey:key,
         ...(uploaded && {avatarAssetId:uploaded,avatarConsent:true}),
-        ...(f.preset.value ? {presetWishId:f.preset.value} : {wishText:f.wishText.value.trim()}),
+        ...(f.preset.value && selectedWish() === wishText ? {presetWishId:f.preset.value} : {wishText}),
       }});
       if (!result.ok || !result.release?.id) throw new Error('ยังไม่ได้รับการยืนยัน กรุณาลองอีกครั้ง');
       release = result.release;

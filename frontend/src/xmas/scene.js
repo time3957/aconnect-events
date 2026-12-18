@@ -310,11 +310,11 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
     beat=0;
     nextBurst=clock+(rhythm.length===1?6:2);
   }
-  function launch(templateId){
-    if(animate() && settings.fireworksEnabled!==false){
+  function launch(templateId,manual=false){
+    if(animate() && (manual || settings.fireworksEnabled!==false)){
       mascot.clear();
 
-      sky.launch(templateId);
+      sky.launch(templateId,false,{width,height},manual);
       resetShow();
       sound('fireworks');
       return true;
@@ -475,6 +475,7 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
   },{signal});
   function update(next){
     if(signal.aborted)return;
+    const wasEnabled=settings.fireworksEnabled;
     settings={...settings,...next};
     const nextRhythm=fireworkRhythm(settings.scene?.fireworkRhythm);
     if(nextRhythm!==rhythm){
@@ -483,7 +484,7 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
       nextBurst=clock+.35;
     }
     weather.dataset.rhythm=settings.scene?.fireworkRhythm||'mixed';
-    if(settings.fireworksEnabled===false){sky.clear();mascot.clear();}
+    if(wasEnabled!==false && settings.fireworksEnabled===false){sky.clear();mascot.clear();}
     if(tree)capacity();
     motion();
     schedule();
@@ -516,7 +517,7 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
       started=true;
       return feed.refresh();
     },
-    replay:launch,
+    replay:id=>launch(id,true),
     repaint(){clearance=null;layout();},
     bounds(id){
       const image=art.get(id);

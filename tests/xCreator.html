@@ -8,7 +8,7 @@ window.verify = async () => {
   const dialog = document.querySelector('dialog');
   const settings = {
     activities:{ORNAMENT:{enabled:true}}, avatars:[{id:'avatar_cat',name:'แมว'}],
-    allowCustomWish:true, presetWishes:[], allowedVisibilities:['ANONYMOUS'],
+    allowCustomWish:true, presetWishes:[{id:'winter',type:'ORNAMENT',wishText:'🎄 สุขสันต์วันคริสต์มาส'}], allowedVisibilities:['ANONYMOUS'],
     requireNickname:true, requireEmployeeId:true, requireEventCode:true, allowPhotoUpload:true
   };
   const templates = [{type:'ORNAMENT',id:'ornament_christmas_star',name:'Star'}];
@@ -25,7 +25,13 @@ window.verify = async () => {
   fields.nickname.value = 'Tester';
   fields.employeeId.value = 'TEST-1';
   fields.eventCode.value = 'TEST';
-  fields.wishText.value = 'สุขสันต์วันคริสต์มาส\n' + 'Happy '.repeat(28);
+  fields.preset.value = 'winter';
+  fields.preset.dispatchEvent(new Event('change'));
+  if (fields.wishText.hidden || fields.wishText.readOnly || fields.wishText.value !== settings.presetWishes[0].wishText) throw Error('editable preset');
+  fields.wishText.value += '\n' + 'Happy '.repeat(28);
+  fields.wishText.dispatchEvent(new Event('input',{bubbles:true}));
+  const edited = fields.wishText.value.trim();
+  if (form.querySelector('section p').textContent !== edited) throw Error('edited preview');
   const fits = dialog.scrollWidth <= dialog.clientWidth;
   const submit = () => form.onsubmit({preventDefault(){}});
   const transfer = new DataTransfer();
@@ -34,12 +40,18 @@ window.verify = async () => {
   transfer.items.add(new File([png],'test.png',{type:'image/png'}));
   fields.photo.files = transfer.files;
   fields.photo.dispatchEvent(new Event('change'));
-  if(form.checkValidity()) throw Error('missing consent');
-  fields.consent.checked = true;
+  if(!form.checkValidity() || fields.consent || uploads) throw Error('photo selection');
+  form.querySelector('.wc-remove-photo').click();
+  if(fields.photo.files.length || uploads) throw Error('remove photo');
+  transfer.items.clear();
+  transfer.items.add(new File([png],'test.png',{type:'image/png'}));
+  fields.photo.files = transfer.files;
+  fields.photo.dispatchEvent(new Event('change'));
   await Promise.all([submit(),submit()]);
   if (!dialog.open || attempts.length !== 1 || accepted) throw Error('premature success');
   await submit();
   if (dialog.open || attempts.length !== 2 || attempts[0].idempotencyKey !== attempts[1].idempotencyKey) throw Error('retry');
+  if (accepted.wishText !== edited || accepted.presetWishId) throw Error('edited submission');
   if (uploads !== 1 || !accepted.avatarConsent || accepted.avatarAssetId !== 'photo') throw Error('upload');
   navigator.canShare = () => true;
   navigator.share = ({files}) => { shared = files[0]; };

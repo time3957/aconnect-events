@@ -14,6 +14,7 @@ const names = {
 const types = Object.keys(names);
 const visibilities = ['PUBLIC', 'AVATAR_ONLY', 'ANONYMOUS', 'PRIVATE'];
 const sceneDefaults = Object.freeze({
+  fireworkMode:'FREE', fireworkCooldown:3,
   snowEnabled: true, fireworksEnabled: true, animationEnabled: true, soundEnabled: true,
   maxVisibleDecorations: 24, rotationInterval: 10, announcement: '',
 });
@@ -126,7 +127,7 @@ function patchChristmasSettings(festival, body) {
   fields(body, ['eventId','managementEventId','expectedEventId','festivalId','title', ...messages,
     'startAt','endAt','timezone','status','statusSource','settings']);
   const s = body.settings === undefined ? {} : body.settings;
-  fields(s, [...Object.keys(display.defaults), ...flags, 'announcement', 'maxVisibleDecorations', 'rotationInterval', 'activities','avatars','presetWishes','allowedVisibilities','newEventCode','maxReleasesPerTypePerGuest']);
+  fields(s, [...Object.keys(display.defaults), ...flags, 'fireworkMode','fireworkCooldown','announcement', 'maxVisibleDecorations', 'rotationInterval', 'activities','avatars','presetWishes','allowedVisibilities','newEventCode','maxReleasesPerTypePerGuest']);
   const settings = { ...sceneDefaults, ...structuredClone(festival.settings) };
   for (const [key, limit] of Object.entries(display.limits)) {
     if (!Object.hasOwn(s,key)) continue;
@@ -170,6 +171,14 @@ function patchChristmasSettings(festival, body) {
     settings.eventCodeSalt = creds.salt;
   }
   check(!settings.requireEventCode || (settings.eventCodeHash && settings.eventCodeSalt), 'EVENT_CODE_REQUIRED');
+  if ('fireworkMode' in s) {
+    check(['FREE','WISH'].includes(s.fireworkMode));
+    settings.fireworkMode=s.fireworkMode;
+  }
+  if ('fireworkCooldown' in s) {
+    check(Number.isInteger(s.fireworkCooldown) && s.fireworkCooldown>=3 && s.fireworkCooldown<=5);
+    settings.fireworkCooldown=s.fireworkCooldown;
+  }
   if ('activities' in s) {
     fields(s.activities, types);
     for (const [type, activity] of Object.entries(s.activities)) {
@@ -200,7 +209,7 @@ function publicChristmasConfig(festival) {
     ...Object.fromEntries(messages.map(key=>[key,expand(key==='welcomeMessage'
       ? display.legacy(festival[key],display.defaults.heroSubtitleTh) : festival[key])])),
     settings: {
-      ...pick(s, [...flags, 'maxVisibleDecorations', 'rotationInterval', 'allowedVisibilities','maxReleasesPerTypePerGuest']),
+      ...pick(s, [...flags, 'fireworkMode','fireworkCooldown','maxVisibleDecorations', 'rotationInterval', 'allowedVisibilities','maxReleasesPerTypePerGuest']),
       ...texts, announcement:expand(s.announcement),
       scene:festival.scenePublished || {},
       snowEnabled:festival.scenePublished?.snow ?? s.snowEnabled,

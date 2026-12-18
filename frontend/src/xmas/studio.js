@@ -105,7 +105,7 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose,a
           <details><summary>ถังขยะคลังสื่อ</summary><div id="xs-trash"></div></details>
         </details>
         <details><summary>เอฟเฟกต์และเสียง</summary>
-          ${[['snow','หิมะ'],['fireworks','พลุ'],['sound','เสียง']].map(([key,name])=>`<label>${name}<select data-effect="${key}"><option value="">ตามการตั้งค่าเทศกาล</option><option value="true">เปิด</option><option value="false">ปิด</option></select></label>`).join('')}
+          ${[['snow','หิมะ'],['fireworks','พลุอัตโนมัติและพลุฉลองหลังแขวน'],['sound','เสียง']].map(([key,name])=>`<label>${name}<select data-effect="${key}"><option value="">ตามการตั้งค่าเทศกาล</option><option value="true">เปิด</option><option value="false">ปิด</option></select></label>`).join('')}
           ${data.supportsFireworkRhythm?`<label>จังหวะพลุอัตโนมัติ<select id="xs-rhythm">
             <option value="mixed">สลับเดี่ยวและคู่ (แนะนำ)</option>
             <option value="continuous">ไล่ต่อเนื่อง ทุก 1.35–1.65 วินาที</option>

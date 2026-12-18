@@ -423,6 +423,9 @@ async function handleFestivalRoutes(req, res, pathname, query, sendJson, parseBo
       }
     }
 
+    if (christmas && sanitized.type==='FIREWORK' && festival.settings.fireworkMode!=='WISH') {
+      return sendJson(res,409,{ok:false,code:'FIREWORK_FREE_PLAY',error:'ขณะนี้ยิงพลุเล่นได้โดยไม่ส่งคำอวยพร กรุณาเปิดเมนูยิงพลุอีกครั้ง'});
+    }
     // Check release quota per guest per type
     const testQuota = process.env.NODE_ENV === 'test' && process.env.LK_MONGO_TEST_MODE === 'loykrathong_db_prelaunch'
       ? Number(process.env.LK_TEST_RELEASE_QUOTA)

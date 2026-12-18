@@ -1,4 +1,4 @@
-import { companyLogo, backgrounds, catalog, previewImage } from './assets.js';
+import { companyLogo, catalog, previewImage } from './assets.js';
 import { ornamentKey } from './scene.js';
 
 const folder = new URL('../../assets/events/xmas/', import.meta.url);
@@ -27,7 +27,7 @@ let artwork={};
 export function setSceneArtwork(scene,mediaUrl){
   artwork={};
   for(const item of scene?.ornaments||[])artwork[item.id]=mediaUrl(item.asset);
-  for(const key of ['logo','mobile','tree','topper'])if(scene?.[key])artwork[key]=mediaUrl(scene[key]);
+  if(scene?.logo)artwork.logo=mediaUrl(scene.logo);
 }
 export function decorationUrl(id) {
   if(Object.hasOwn(artwork,id))return artwork[id];
@@ -79,76 +79,132 @@ function wrapped(ctx, text, width) {
   return lines;
 }
 
+// The static server uses the encoded pathname. This ASCII alias points to the Thai original.
+const cardBackground = new URL('cards/christmas-village.png', folder);
+
+// Measure visible artwork, including uploads with asymmetric transparent margins.
+function visibleArtwork(image) {
+  const probe = document.createElement('canvas');
+  probe.width = image.naturalWidth;
+  probe.height = image.naturalHeight;
+  const { width, height } = probe;
+  const ctx = probe.getContext('2d');
+  ctx.drawImage(image, 0, 0, width, height);
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+  let left = width, top = height, right = -1, bottom = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!pixels[(y * width + x) * 4 + 3]) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = y;
+    }
+  }
+  return { source:probe, bounds:right < 0 ? [0, 0, width, height] : [left, top, right-left+1, bottom-top+1] };
+}
+
+function drawWish(ctx, text, family, center, y, width, height) {
+  for (let size = 48; size >= 24; size--) {
+    ctx.font = size + 'px ' + family;
+    const lines = wrapped(ctx, text, width);
+    const metrics = lines.map(line => ctx.measureText(line));
+    const above = Math.max(size * .8, ...metrics.map(m => m.actualBoundingBoxAscent));
+    const below = Math.max(size * .2, ...metrics.map(m => m.actualBoundingBoxDescent));
+    const step = Math.max(size * 1.45, above + below + size * .15);
+    const block = above + below + (lines.length-1) * step;
+    if (block > height || metrics.some(m => m.width > width)) continue;
+    ctx.fillStyle = '#FFF4DF';
+    lines.forEach((line, i) => ctx.fillText(line, center, y - block/2 + above + i*step));
+    return;
+  }
+  throw new Error('คำอวยพรเกินพื้นที่การ์ด กรุณาลดจำนวนบรรทัดหรือความยาวข้อความ');
+}
+
 export async function souvenir(release, base, share = false, settings = {}) {
-  const title=settings.heroTitle || document.querySelector('#xmas-heading em')?.textContent || '';
-  const subtitle=settings.heroSubtitleEn || document.querySelector('#xmas-heading span')?.textContent || '';
+  const title = settings.heroTitle || document.querySelector('#xmas-heading em')?.textContent || 'Merry Christmas';
+  const subtitle = settings.heroSubtitleEn || document.querySelector('#xmas-heading span')?.textContent ||
+    ('& HAPPY NEW YEAR ' + (settings.eventYear || '')).trim();
   // A shareable copy always respects public avatar restrictions, even for an owner.
   const publicPhoto = release.visibility === 'PUBLIC' && release.hasCustomAvatar &&
     (!release.isMine || release.avatarModerationStatus === 'APPROVED');
-  const nickname = release.visibility === 'ANONYMOUS' ? 'ผู้ร่วมเทศกาล' : release.nickname;
-  const family = getComputedStyle(document.body).fontFamily;
-  const [bg, tree, topper, ornament, avatar, brand] = await Promise.all([
-    load(artwork.mobile || new URL(backgrounds.mobile, folder),new URL(backgrounds.mobile,folder)), load(artwork.tree || new URL(catalog.tree, folder),new URL(catalog.tree,folder)),
-    load(artwork.topper || new URL(catalog.topper, folder),new URL(catalog.topper,folder)), load(release.type==='FIREWORK'?new URL(catalog.star,folder):decorationUrl(release.templateId),gold),
-    load(avatarUrl({...release, hasCustomAvatar:publicPhoto}, base)).catch(() => load(mascot)), load(artwork.logo || companyLogo,companyLogo),
-    document.fonts.load('40px ' + family, release.wishText),
-    document.fonts.load('bold 50px ' + family, nickname + title + subtitle),
+  const rawName = String(release.nickname ?? '').trim();
+  const nickname = release.visibility === 'ANONYMOUS' || /^(?:-+|null|undefined)$/i.test(rawName) ? '' : rawName;
+  const family = '"Noto Sans Thai", ' + getComputedStyle(document.body).fontFamily;
+  const heading = 'italic bold 84px Georgia, "Times New Roman", serif';
+  const secondary = 'bold 32px Arial, sans-serif';
+  const captionFont = 'italic 28px Georgia, serif';
+  const [bg, ornament, avatar, brand] = await Promise.all([
+    load(cardBackground),
+    load(release.type==='FIREWORK' ? new URL(catalog.star,folder) : decorationUrl(release.templateId), gold),
+    load(avatarUrl({...release, hasCustomAvatar:publicPhoto}, base), mascot),
+    load(artwork.logo || companyLogo, companyLogo),
+    document.fonts.load('48px ' + family, release.wishText),
+    document.fonts.load('bold 36px ' + family, nickname),
+    document.fonts.load(heading, title),
+    document.fonts.load(secondary, subtitle),
+    document.fonts.load(captionFont, 'With warm wishes'),
   ]);
   await document.fonts.ready;
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
-  canvas.height = 1920;
+  canvas.height = canvas.width * 5/4;
   const ctx = canvas.getContext('2d');
-  function fit(image, x, y, w, h, cover = false) {
-    const ratio = (cover ? Math.max : Math.min)(w / image.width, h / image.height);
-    const dw = image.width * ratio, dh = image.height * ratio;
-    ctx.drawImage(image, x - dw/2, y - dh/2, dw, dh);
+  // Reference units for typography and image boxes, fractional anchors for the artwork.
+  const w = 1080, h = w * 5/4, center = w/2;
+  ctx.scale(canvas.width/w, canvas.height/h);
+  ctx.imageSmoothingQuality = 'high';
+  function contain(image, x, y, width, height) {
+    const { source, bounds } = visibleArtwork(image);
+    const scale = Math.min(width/bounds[2], height/bounds[3]);
+    const dw = bounds[2]*scale, dh = bounds[3]*scale;
+    ctx.drawImage(source, ...bounds, x-dw/2, y-dh/2, dw, dh);
   }
-  fit(bg,540,960,1080,1920,true);
+  const scale = Math.max(w/bg.width, h/bg.height);
+  ctx.drawImage(bg, center-bg.width*scale/2, (h-bg.height*scale)/2, bg.width*scale, bg.height*scale);
   ctx.textAlign = 'center';
   ctx.shadowColor = '#06132c';
-  ctx.shadowBlur = 12;
-  ctx.fillStyle = '#fff3cc';
-  ctx.font = 'bold 78px ' + family;
-  ctx.fillText(title,540,138,960);
-  ctx.font = 'bold 48px ' + family;
-  ctx.fillText(subtitle,540,218,930);
-  fit(tree,540,655,910,740);
-  fit(topper,540,309,152,152);
-  fit(ornament,540,685,330,330);
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#fff2cd';
+  ctx.font = heading;
+  ctx.fillText(title, center, h*.092, w*.61);
+  ctx.font = secondary;
+  ctx.fillStyle = '#ffda91';
+  ctx.letterSpacing = '3px';
+  ctx.fillText(subtitle, center, h*.131, w*.63);
+  ctx.letterSpacing = '0px';
+  contain(ornament, center, h*.38, 220, 240);
   ctx.shadowBlur = 0;
-  ctx.fillStyle = '#061b35ed';
-  ctx.strokeStyle = '#eac481';
-  ctx.lineWidth = 4;
+  drawWish(ctx, release.wishText, family, center, h*.69, w*.76, h*.206);
+
+  ctx.font = 'bold 36px ' + family;
+  const nameWidth = Math.min(520, ctx.measureText(nickname).width);
+  const caption = 'With warm wishes';
+  ctx.font = captionFont;
+  const labelWidth = nickname ? Math.max(nameWidth, ctx.measureText(caption).width) : 0;
+  const x = center - (nickname ? labelWidth + 24 : 0)/2, y = h*.847;
   ctx.beginPath();
-  ctx.roundRect(66,982,948,822,60);
+  ctx.arc(x, y, 54, 0, 2*Math.PI);
+  ctx.fillStyle = '#fff4df';
   ctx.fill();
+  ctx.strokeStyle = '#edc57e';
+  ctx.lineWidth = 3;
   ctx.stroke();
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(540,982,102,0,2*Math.PI);
-  ctx.fillStyle = '#fff6e2';
-  ctx.fill();
-  ctx.stroke();
   ctx.clip();
-  fit(avatar,540,982,204,204);
+  contain(avatar, x, y, 106, 106);
   ctx.restore();
-  ctx.fillStyle = '#ffda91';
-  ctx.fillText(nickname,540,1164,844);
-  let lines, size = 50;
-  do {
-    ctx.font = size + 'px ' + family;
-    lines = wrapped(ctx,release.wishText,840);
-    if (lines.length * size * 1.55 <= 530) break;
-    size -= 1;
-  } while (size > 1);
-  ctx.fillStyle = '#fff';
-  lines.forEach((line,i) => ctx.fillText(line,540,1490 + (i-(lines.length-1)/2)*size*1.55,840));
-  ctx.fillStyle = "#fff6e2";
-  ctx.beginPath();
-  ctx.roundRect(486,1810,108,108,32);
-  ctx.fill();
-  fit(brand,540,1864,100,100);
+  if (nickname) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffda91';
+    ctx.fillText(caption, x+78, y-10);
+    ctx.font = 'bold 36px ' + family;
+    ctx.fillStyle = '#fff4df';
+    ctx.fillText(nickname, x+78, y+34, 520);
+  }
+  ctx.shadowColor = '#c9eaff';
+  ctx.shadowBlur = 8;
+  contain(brand, center, h*.924, 96, 84);
   const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
   if (!blob) throw new Error('สร้างรูปภาพไม่สำเร็จ');
   const name = settings.eventYear ? 'Christmas-'+settings.eventYear+'.png' : 'Christmas.png';

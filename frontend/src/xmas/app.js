@@ -90,11 +90,34 @@ export async function start({stage,signal,api,base,notice}) {
   let renderer,sceneKey;
   signal.addEventListener('abort',()=>renderer?.abort(),{once:true});
   const actions={ORNAMENT:create,FIREWORK:get('fire')};
-  let guestPolicy=false;
+  let guestPolicy=false, fireUntil=0, fireTimer;
+  const freePlay=()=>festival.settings.fireworkMode!=='WISH';
+  signal.addEventListener('abort',()=>clearTimeout(fireTimer),{once:true});
+  function freeButton(){
+    clearTimeout(fireTimer);
+    const wait=Math.ceil((fireUntil-performance.now())/1000);
+    const button=actions.FIREWORK;
+    const closed=festival.status!=='OPEN' || !festival.settings.activities.FIREWORK.enabled;
+    button.disabled=closed || wait>0;
+    button.textContent=closed?'ปิดยิงพลุ':wait>0?'รอ '+wait+' วิ':'ยิงพลุ';
+    if(wait>0 && !closed)fireTimer=setTimeout(freeButton,Math.min(1000,fireUntil-performance.now()));
+  }
+  let lastFirework;
+  function shootRandom(templates){
+    if(performance.now()<fireUntil || actions.FIREWORK.hidden)return;
+    const choices=templates.filter(item=>item.id!==lastFirework);
+    const pool=choices.length?choices:templates;
+    const choice=pool[Math.floor(Math.random()*pool.length)];
+    if(!scene.replay(choice.id))return notice('กรุณาเปิดภาพเคลื่อนไหวเพื่อชมพลุ');
+    lastFirework=choice.id;
+    fireUntil=performance.now()+(festival.settings.fireworkCooldown||3)*1000;
+    freeButton();
+  }
   function participation(remaining) {
     // A page may be served by the previous process during a rolling restart.
     guestPolicy=Boolean(remaining);
-    get('fire').hidden=!guestPolicy;
+    clearTimeout(fireTimer);
+    get('fire').hidden=!guestPolicy || !festival.settings.activities.FIREWORK.enabled;
     if (!remaining) {
       create.disabled=festival.status!=='OPEN'||!festival.settings.activities.ORNAMENT.enabled;
       create.textContent=create.disabled?'ปิดรับคำอวยพร':'แขวนคำอวยพร';
@@ -102,6 +125,7 @@ export async function start({stage,signal,api,base,notice}) {
     }
     for(const [type,button] of Object.entries(actions)){
       const fire=type==='FIREWORK';
+      if(fire && freePlay()){freeButton();continue;}
       const used=remaining?.[type]===0;
       const closed=festival.status!=='OPEN'||!festival.settings.activities[type].enabled;
       button.disabled=closed||remaining?.[type]!==1;
@@ -195,7 +219,7 @@ export async function start({stage,signal,api,base,notice}) {
     find('p').textContent=row.moderationStatus==='PENDING'?'รอตรวจสอบก่อนเผยแพร่':row.visibility==='PRIVATE'?'เฉพาะฉัน':'';
     if (row.lookupCode) find('code').textContent='Wish Code · '+row.lookupCode;
     if(fire) {
-      if(festival.settings.fireworksEnabled) action('ชมพลุอีกครั้ง',()=>{dialog.close();scene.replay(row.templateId);},'replay');
+      if(festival.settings.activities.FIREWORK.enabled) action('ชมพลุอีกครั้ง',()=>{dialog.close();scene.replay(row.templateId);},'replay');
     } else if(row.moderationStatus==='HIDDEN'){
       find('p').textContent='ผู้ดูแลซ่อนคำอวยพรนี้แล้ว';
     } else action('ดูบนต้นไม้',()=>{dialog.close();scene.highlight(row);expireLocal(row);},'highlight');
@@ -350,7 +374,11 @@ export async function start({stage,signal,api,base,notice}) {
   });
   bind('help',()=>{
     panel('วิธีเข้าร่วมกิจกรรม','<p></p><p>แขวนคำอวยพรและยิงพลุได้อย่างละ 1 ครั้ง เริ่มจากกิจกรรมใดก็ได้ พลุฉลองหลังแขวนไม่ใช้สิทธิ์ยิงพลุ</p><p>เลือกเครื่องประดับหรือพลุและรูปประจำตัว เขียนคำอวยพร เลือกความเป็นส่วนตัว แล้วกดยืนยัน</p><p>เก็บ Wish Code เพื่อค้นหาคำอวยพร การลบทำได้จากเบราว์เซอร์ที่ใช้ส่งเท่านั้น</p><p>แตะเครื่องประดับบนต้นไม้เพื่ออ่านคำอวยพร</p>');
-    if(!guestPolicy) dialog.querySelectorAll('p')[1].remove();
+    const paragraphs=dialog.querySelectorAll('p');
+    if(actions.FIREWORK.hidden || freePlay()){
+      paragraphs[1].textContent='แขวนคำอวยพรได้ 1 ครั้ง'+(actions.FIREWORK.hidden?'':' · แตะยิงพลุเพื่อสุ่มแบบได้ทุก '+(festival.settings.fireworkCooldown||3)+' วินาที เฉพาะจอคุณ ไม่บันทึกคำอวยพร');
+      paragraphs[2].textContent='เลือกของแขวนและอวตาร เขียนคำอวยพร เลือกความเป็นส่วนตัว แล้วกดยืนยัน';
+    }
     dialog.querySelector('p').textContent=[festival.welcomeMessage,festival.settings.announcement,festival.status!=='OPEN'?festival.closingMessage:''].filter(Boolean).join(' · ');
   });
   for(const [type,button] of Object.entries(actions)) bind(type==='ORNAMENT'?'create':'fire',async()=>{
@@ -360,6 +388,11 @@ export async function start({stage,signal,api,base,notice}) {
     const data=await api('/templates?type='+type);
     if(button.disabled || dialog.open || celebrating)return;
     if (!data.templates?.length) return notice('ยังไม่มีตัวเลือกสำหรับกิจกรรมนี้');
+    if(type==='FIREWORK' && freePlay()){
+      if(festival.settings.animationEnabled===false || matchMedia('(prefers-reduced-motion: reduce)').matches)
+        return notice('กรุณาเปิดภาพเคลื่อนไหวเพื่อชมพลุ');
+      return shootRandom(data.templates);
+    }
     openCreator({dialog,festival,type,guestPolicy,templates:data.templates,api,base,signal,notice,accessGranted,
       onQuota:attempt(configure),
       async onSuccess(row) {

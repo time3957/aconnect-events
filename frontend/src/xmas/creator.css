@@ -29,3 +29,5 @@
 #winter-dialog .wc [type=submit]:disabled {opacity:.6}
 
 #winter-dialog .wc .wc-options span:not(:has(img)) {min-height:70px;text-align:center;font-size:12px;overflow-wrap:anywhere;padding:4px}
+#winter-dialog .wc #wc-photo-note {display:block;color:#c4d7e5;font-size:13px;margin:4px 0 8px}
+#winter-dialog .wc .wc-remove-photo {background:transparent;color:#ffe0a0;border:1px solid #49637a;border-radius:12px;padding:8px 14px;min-height:42px}

@@ -45,7 +45,7 @@ require('node:test')('Christmas Shared Tree',async()=>{
     console.log('Run',run);
     assert.equal(db.database.databaseName,'phase2_isolated');
     await db.update('festivals',loy,{activeEventId:'xmas-2027'});
-    await db.update('festivals',festivalId,{status:'OPEN',statusSource:'MANUAL'});
+    await db.update('festivals',festivalId,{status:'OPEN',statusSource:'MANUAL','settings.fireworkMode':'WISH'});
     const seed={type:'ORNAMENT',moderationStatus:'APPROVED',visibility:'PUBLIC',createdAt:new Date().toISOString(),testRunId:run,festivalId};
     if(!loadMode)for(const [id,patch] of [['foreign',{festivalId:loy,type:'KRATHONG'}],['private',{visibility:'PRIVATE'}],['pending',{moderationStatus:'PENDING'}],['deleted',{moderationStatus:'DELETED'}],['hidden',{moderationStatus:'HIDDEN'}]]){
       await db.insert('releases',{...seed,id,guestId:id,wishText:id,...patch});

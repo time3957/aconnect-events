@@ -62,7 +62,7 @@ test('01,02,03,08,37,38,55 | ready registry and closed festival',async()=>{
   assert.equal(data.festival.status,'CLOSED');
   assert.doesNotMatch(JSON.stringify(data),/eventCodeHash|eventCodeSalt/);
   expect(await send(first,wish('ORNAMENT','HR-001')),403);
-  expect(await settings({status:'OPEN'}));
+  expect(await settings({status:'OPEN',settings:{fireworkMode:'WISH'}}));
   assert.equal(expect(await second('festival')).festival.status,'OPEN');
   for (const type of ['ORNAMENT','FIREWORK']) {
     const list=expect(await first('templates?type='+type)).templates;

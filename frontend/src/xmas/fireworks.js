@@ -92,7 +92,7 @@ export function fireworks({preview=false}={}){
     return {x:between(low,high),y:between(...zoneSet[index].y)};
   }
 
-  function launch(templateId,ambient=false,viewport={width:innerWidth,height:innerHeight}){
+  function launch(templateId,ambient=false,viewport={width:innerWidth,height:innerHeight},manual=false){
     const isMobile=viewport.width<768;
     const zoneSet=isMobile?zones.mobile:zones.desktop;
     let spot=rockets.length<3 && position(zoneSet);
@@ -111,7 +111,7 @@ export function fireworks({preview=false}={}){
     const tier=lastTier==='large'?'medium':roll<.30?'small':roll<.80?'medium':'large';
     lastTier=tier;
     const depth=between(...tiers[tier])*between(...styleScale[styles[style]]);
-    const scale=Math.min(depth,y<.22?.82:Infinity)*(isMobile?.68:1);
+    const scale=Math.min(depth*(manual?1.12:1),y<.22?.82:Infinity)*(isMobile?.68:1);
     const brightness=Math.min(1,.75+.25*scale);
     const lifetime=1+.15*(scale-1);
     let duration=2.65;
@@ -160,8 +160,8 @@ export function fireworks({preview=false}={}){
       const r=rockets[i],mobile=w<768;
       const radius=r.shape ? Math.min(w*(mobile?.24:.155),h*(mobile?.155:.215)) : normalRadius*r.scale;
       const side=mobile?.25:.24;
-      const x=w*(r.shape ? (r.left?side:1-side) : r.x);
-      const y=h*(r.shape ? (mobile?.28:.38) : r.y);
+      const x=preview?w/2:w*(r.shape ? (r.left?side:1-side) : r.x);
+      const y=preview?h*.43:h*(r.shape ? (mobile?.28:.38) : r.y);
       r.age+=dt;
       const t=r.age-.55;
       if(t>=(r.duration??2.65)){rockets.splice(i,1);continue;}

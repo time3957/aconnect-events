@@ -88,7 +88,7 @@ require('node:test')('Christmas Public Chrome',async()=>{
     await navigate();
     assert.equal(await evaluate("document.querySelector('#winter-create').disabled"),true);
     await shot('closed');
-    await ctx.db.update('festivals',ctx.festivalId,{status:'OPEN',statusSource:'MANUAL'});
+    await ctx.db.update('festivals',ctx.festivalId,{status:'OPEN',statusSource:'MANUAL','settings.fireworkMode':'WISH'});
     const sizes=[[360,800],[390,844],[430,932],[768,1024],[1366,768],[1920,1080]];
     const responsive=async label=>{
       for(const [w,h] of sizes){
@@ -145,7 +145,7 @@ require('node:test')('Christmas Public Chrome',async()=>{
     await click('#winter-save');
     for(let i=0;i<80&&!fs.readdirSync(dir).some(p=>p.endsWith('.png'));i++)await delay(100);
     const card=fs.readFileSync(dir+'/'+fs.readdirSync(dir).find(p=>p.endsWith('.png')));
-    assert.deepEqual([card.readUInt32BE(16),card.readUInt32BE(20)],[1080,1920]);
+    assert.deepEqual([card.readUInt32BE(16),card.readUInt32BE(20)],[1080,1350]);
     fs.writeFileSync('evidence/card.png',card);
     await click('#winter-highlight');
     await wait("document.querySelector('#winter-create').disabled && !document.querySelector('#winter-fire').disabled");

@@ -53,7 +53,7 @@ require('node:test')('Studio draft isolation, media, rollback and season quota',
   assert.equal((await api('/festival')).festival.id,festivalId);
   season=id;
   assert.equal((await api('/admin/settings?season='+id)).festival.status,'CLOSED');
-  await api('/admin/settings?season='+id,{status:'OPEN',statusSource:'MANUAL'},'PATCH');
+  await api('/admin/settings?season='+id,{status:'OPEN',statusSource:'MANUAL',settings:{fireworkMode:'WISH'}},'PATCH');
   await studio({action:'activate',previous:festivalId});
   const fresh=await api('/festival');
   assert.equal(fresh.festival.id,id);
