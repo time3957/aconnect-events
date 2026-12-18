@@ -34,8 +34,8 @@ const christmasTypes = ['ORNAMENT', 'FIREWORK'];
 const { catalogPath, storeCatalogImage } = require('../services/catalogImage');
 function christmasAdminSettings(festival) {
   const { eventCodeHash, eventCodeSalt, requireEmployeeId, maxReleasesPerTypePerEmployee, ...settings } = festival.settings;
-  if (settings.avatars) settings.avatars = settings.avatars.map(a =>
-    fs.existsSync(catalogPath(a.id,festival.id)) ? { ...a, hasImage: true } : a);
+  if (settings.avatars) settings.avatars = settings.avatars.map(({retained,...a}) =>
+    !festival.avatarDefaults?.includes(a.id) && fs.existsSync(catalogPath(a.id,festival.id)) ? { ...a, hasImage: true } : a);
   const { id, eventId, title, description, welcomeMessage, preOpeningMessage, closingMessage,
     startAt, endAt, timezone, status, statusSource } = festival;
   if (settings.presetWishes) settings.presetWishes = settings.presetWishes.map(row=>({...row,wishText:display.preset(row)}));
@@ -441,7 +441,7 @@ async function handleAdminRoutes(req, res, pathname, query, sendJson, parseJsonB
       const result=await require('../services/christmasStudio').studio(festival,body,admin);
       if(body && (body.action!=='upload'||result.item)){
         await recordAuditLog(admin,'UPDATE_SETTINGS','festival',festivalId,
-          {studio:body.action,revision:result.revision,assetId:result.item?.id,season:result.id},auditContext);
+          {studio:body.action,revision:result.revision,assetId:result.item?.id||body.id,season:result.id},auditContext);
       }
       return sendJson(res,200,{ok:true,...result});
     }catch(error){
@@ -451,16 +451,52 @@ async function handleAdminRoutes(req, res, pathname, query, sendJson, parseJsonB
     }
   }
 
+  if (christmas && req.method==='POST' && ['/api/admin/settings/avatar/remove','/api/admin/settings/avatar/restore'].includes(pathname)) {
+    const restore=pathname.endsWith('/restore'), id=body.id;
+    const item=(restore?festival.avatarTrash:festival.settings.avatars)?.find(a=>a.id===id);
+    if(!item || !/^item_[0-9]+_[0-9]+_[0-9]+$/.test(id))return sendJson(res,400,{ok:false,error:'เลือก Avatar ที่เพิ่มเองในรอบนี้'});
+    const now=new Date().toISOString();
+    const filter={_id:festivalId,eventId,'settings.avatars':festival.settings.avatars};
+    if(restore){
+      filter['avatarTrash.id']=id;
+      if(festival.settings.avatars.length>=200 || festival.settings.avatars.some(a=>a.id===id))return sendJson(res,409,{ok:false,error:'ตรวจจำนวนและรายการซ้ำ'});
+    }else{
+      if(!festival.settings.avatars.some(a=>a.id!==id && a.isActive))return sendJson(res,409,{ok:false,error:'ต้องเหลือ Avatar ที่เปิดใช้งานอย่างน้อย 1 รูป'});
+      const count=await db.collection('releases').countDocuments({festivalId,defaultAvatarId:id});
+      if(count && body.confirmCount!==count)return sendJson(res,409,{ok:false,error:'จำนวนคำอวยพรเปลี่ยน กรุณารีเฟรชก่อนลบ'});
+    }
+    const {deletedAt,...entry}=item;
+    const change=restore?{$pull:{avatarTrash:{id}},$push:{'settings.avatars':entry}}:
+      {$pull:{'settings.avatars':{id}},$push:{avatarTrash:{...entry,deletedAt:now}}};
+    const result=await db.collection('festivals').updateOne(filter,{...change,$set:{updatedAt:now}});
+    if(!result.matchedCount)return sendJson(res,409,{ok:false,error:'ข้อมูลเปลี่ยน กรุณารีเฟรช'});
+    await recordAuditLog(admin,'UPDATE_AVATAR','festival',festivalId,{avatarId:id,action:restore?'RESTORE':'REMOVE'},auditContext);
+    socketService.emit('festival:settings:updated',{status:festival.status},festivalId);
+    return sendJson(res,200,{ok:true});
+  }
+
   const catalog = pathname.match(/^\/api\/admin\/settings\/avatar(?:\/([A-Za-z0-9_-]{1,80}))?$/);
   if (christmas && catalog) {
     const id = catalog[1] || body?.id;
     if (!festival.settings.avatars.some(a => a.id === id)) return sendJson(res, 404, { ok: false });
     if (req.method === 'POST' && !catalog[1]) {
       try {
-        await storeCatalogImage(id, body.imageBase64,festivalId);
+        const old=festival.settings.avatars.find(a=>a.id===id);
+        const replace=old.isActive || fs.existsSync(catalogPath(id,festivalId)) || !id.startsWith('item_');
+        if(replace && festival.settings.avatars.length>=200)return sendJson(res,409,{ok:false,error:'Avatar ครบ 200 รายการแล้ว'});
+        const target=replace?'item_'+Array.from({length:3},()=>require('node:crypto').randomInt(2**32)).join('_'):id;
+        await storeCatalogImage(target,body.imageBase64,festivalId);
+        if(replace){
+          const avatars=festival.settings.avatars.map(a=>a.id===id?{...a,isActive:false,retained:true}:a);
+          avatars.push({...old,id:target});
+          const result=await db.collection('festivals').updateOne({_id:festivalId,eventId,'settings.avatars':festival.settings.avatars},
+            {$set:{'settings.avatars':avatars,updatedAt:new Date().toISOString()}});
+          if(!result.matchedCount)return sendJson(res,409,{ok:false,error:'ข้อมูลเปลี่ยน กรุณารีเฟรช'});
+        }
       } catch {
         return sendJson(res, 400, { ok: false, error: 'บันทึกรูปไม่ได้ ตรวจสอบไฟล์ JPG, PNG หรือ WebP ไม่เกิน 5 MB และ 4 ล้านพิกเซล' });
       }
+      socketService.emit('festival:settings:updated',{status:festival.status},festivalId);
       await recordAuditLog(admin, 'UPDATE_AVATAR', 'festival', festivalId, { avatarId: id }, auditContext);
       return sendJson(res, 200, { ok: true });
     }
@@ -483,6 +519,12 @@ async function handleAdminRoutes(req, res, pathname, query, sendJson, parseJsonB
         if (!error.statusCode) throw error;
         return sendJson(res, error.statusCode, { ok: false, code: error.code, error: error.message });
       }
+      if(body.settings?.avatars){
+        for(const a of patch.settings.avatars){
+          const old=festival.settings.avatars?.find(row=>row.id===a.id);
+          if(!a.isActive && (old?.isActive || old?.retained))a.retained=true;
+        }
+      }
       saved = await db.update('festivals', festivalId, patch);
       if (!saved) return sendJson(res, 404, { ok: false, code: 'EVENT_CONFIG_NOT_FOUND' });
       await recordAuditLog(admin, 'UPDATE_SETTINGS', 'festival', festivalId, {
@@ -497,7 +539,13 @@ async function handleAdminRoutes(req, res, pathname, query, sendJson, parseJsonB
       if (scheduled.status === saved.status) socketService.emit('festival:settings:updated', { status: saved.status }, festivalId);
       saved = scheduled;
     }
-    return sendJson(res, 200, { ok: true, festival: christmasAdminSettings(saved), displayDefaults: display.defaults, displayLimits: display.limits });
+    const avatarInfo={};
+    if(req.method==='GET' && query.get('avatarUsage')==='1'){
+      avatarInfo.trash=saved.avatarTrash||[];
+      const counts=await db.collection('releases').aggregate([{$match:{festivalId}},{$group:{_id:'$defaultAvatarId',count:{$sum:1}}}]).toArray();
+      avatarInfo.usage=Object.fromEntries(counts.map(row=>[row._id,row.count]));
+    }
+    return sendJson(res, 200, { ok: true,...avatarInfo, festival: christmasAdminSettings(saved), displayDefaults: display.defaults, displayLimits: display.limits });
   }
 
   // 2. GET /api/admin/dashboard

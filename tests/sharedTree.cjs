@@ -167,9 +167,21 @@ require('node:test')('Christmas Shared Tree',async()=>{
     const B=await guest('B',390,844);
     await B.count(1);assert.deepEqual(await B.live(),[a.id]);
     await B.shot('sees-A');assert.ok((await B.read('reads-A'))[a.wishText]);
+    const tickerText="document.querySelector('#winter-ticker bdi')?.textContent";
+    await B.wait(tickerText+".includes('Happy 2027 from A')");
+    assert.ok(!(await B.evaluate(tickerText)).includes(run));
+    await B.click('#winter-ticker');
+    await B.reload();
+    await B.wait("document.querySelector('#winter-ticker')?.getAttribute('aria-pressed')==='false' && !document.querySelector('#winter-ticker').hidden");
+    assert.equal(await B.evaluate(tickerText),'');
+    await B.click('#winter-ticker');
+    await B.wait(tickerText+".includes('Happy 2027 from A')");
     const b=await B.hang(4);
     assert.notEqual(a.guestId,b.guestId);assert.ok(!b.employeeId);
     await B.count(2);await B.shot('both');
+    await B.wait("document.querySelectorAll('#winter-list bdi').length===2");
+    await B.evaluate("document.querySelector('#winter-ticker bdi').getAnimations()[0].finish()");
+    await B.wait(tickerText+".includes('Happy 2027 from B')");
     const expected=[a.id,b.id].sort();
     await A.count(2);
     assert.ok(frames.some(([session,id])=>session===A.sessionId && id===b.id));
@@ -234,6 +246,7 @@ require('node:test')('Christmas Shared Tree',async()=>{
     await moderate(a.id,'HIDDEN');
     for(const actor of [A,B,C]){
       await actor.wait("!document.querySelector('#winter-list').textContent.includes('Guest A')");
+      await actor.wait("!"+tickerText+".includes('Happy 2027 from A')");
       await actor.count(7);assert.ok(!(await actor.live()).includes(a.id));
     }
     await A.activate();

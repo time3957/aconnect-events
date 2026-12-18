@@ -24,6 +24,8 @@ window.xAdmin = (() => {
     }
     const active=state.events.find(e=>e.id==='xmas-2027')?.seasonId;
     const season=state.xSeason || active;
+    const addOrnament=tab==='studio' && season && state.addOrnamentSeason===season;
+    delete state.addOrnamentSeason;
     const suffix=season?'season='+encodeURIComponent(season):'';
     const current = () => !signal.aborted && state.selectedManagementEventId === 'xmas-2027' && state.section === 'management';
     host().innerHTML = `<nav class="admin-subnav" aria-label="จัดการ Christmas">${Object.entries(tabs).map(([key,label])=>
@@ -56,7 +58,7 @@ window.xAdmin = (() => {
       if (!current() || busy || !confirm(message)) return false;
       busy = root.inert = true;
       try {
-        const result=await request(path,{method,jsonBody});
+        const result=typeof path==='function' ? await path(request) : await request(path,{method,jsonBody});
         if (!current()) return false;
         if(season===active && result.festival?.eventId==='xmas-2027')updateLabel?.(result.festival.title.replaceAll('{year}',result.festival.settings.eventYear));
         showToast('บันทึกเรียบร้อยแล้ว','success');
@@ -78,7 +80,7 @@ window.xAdmin = (() => {
       });
       if(tab==='studio'){
         const {studio}=await import(base+'/src/xmas/studio.js');
-        if(current())await studio({root,signal,base,request,esc,season,dirty:value=>{changed=value;},
+        if(current())await studio({root,signal,base,request,esc,season,addOrnament,dirty:value=>{changed=value;},
           async choose(id,live){
             changed=false;
             state.xSeason=id;
@@ -100,7 +102,11 @@ window.xAdmin = (() => {
       } else {
         stats.catch(()=>{if(current()) host().querySelector('[data-xt=photos]').textContent=tabs.photos+' (—)';});
         const view = ['wishes','photos','export'].includes(tab) ? window.xWishes : window.xSettings;
-        await view({root,tab,get,save,esc,base,signal,season,eventLabel:eventLabel(),dirty:value=>{if(current()) changed=value;}});
+        await view({root,tab,get,save,esc,base,signal,season,addOrnament:()=>{
+          if(!current() || !leave())return;
+          state.addOrnamentSeason=season;
+          open('studio');
+        },eventLabel:eventLabel(),dirty:value=>{if(current()) changed=value;}});
       }
       if (current()) root.dataset.loaded=tab;
     } catch(error) {

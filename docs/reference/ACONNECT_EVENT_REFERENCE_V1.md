@@ -1,5 +1,8 @@
 # Aconnect Event Management Platform — System Reference & Acceptance Baseline
 
+[มาตรฐานสื่อกิจกรรม การคืนค่า และรายการตรวจรับ](EVENT_ASSET_POLICY.md)
+
+
 | Field | Value |
 |---|---|
 | Document version | 1.1 — Architecture & Acceptance Baseline |

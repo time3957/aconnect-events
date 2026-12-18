@@ -3,6 +3,19 @@ const styles=['golden_bloom','rainbow_burst','blue_star','heart_fireworks',
 const palette=['#ffaf35','#ff315d','#249eff','#19e7ae','#bb54ff','#ffe7a2'];
 const turn=Math.PI*2;
 
+// Seconds between launches. Each rocket rises for 0.55 s and retires at 3.2 s.
+// Leave room for the tails of a pair before firing the next one.
+const rhythms={
+  mixed:[1.65,1.45,.38,2.15,1.55,1.75,.28,2.65],
+  continuous:[1.35,1.55,1.4,1.65],
+  pairs:[.28,3.12,.42,3.1],
+  // Use three launch zones per side so a volley does not look pinned to two spots.
+  classic:[6],
+};
+export function fireworkRhythm(mode){
+  return Object.hasOwn(rhythms,mode) ? rhythms[mode] : rhythms.mixed;
+}
+
 // Reuse soft light textures instead of computing a blur for each spark per frame.
 function glow(color){
   const tile=document.createElement('canvas');
@@ -17,6 +30,22 @@ function glow(color){
   return tile;
 }
 
+const zones={
+  desktop:[
+    {x:[.15,.30],y:[.18,.38]},{x:[.40,.60],y:[.18,.38]},{x:[.70,.85],y:[.18,.38]},
+  ],
+  mobile:[
+    {x:[.18,.30],y:[.20,.35]},{x:[.70,.82],y:[.20,.35]},
+  ],
+};
+const between=(low,high)=>low+Math.random()*(high-low);
+const tiers={small:[.65,.80],medium:[.85,1.05],large:[1.15,1.30]};
+const styleScale={
+  golden_bloom:[1.10,1.18],golden_rain:[1.10,1.18],
+  rainbow_burst:[.92,1],double_ring:[.92,1],snowflake_fireworks:[.92,1],
+  blue_star:[.80,.88],shooting_star:[.80,.88],heart_fireworks:[1,1],
+};
+
 export function fireworks({preview=false}={}){
   const rockets=[],lights=palette.map(glow);
   const compact=navigator.deviceMemory<=2;
@@ -24,13 +53,70 @@ export function fireworks({preview=false}={}){
     const a=turn*i/(compact?8:14);
     return {x:Math.cos(a),y:Math.sin(a)};
   });
-  let serial=0;
-  function launch(templateId){
-    if(rockets.length>=3)return;
+  const bag=[];
+  let lastStyle=-1,lastZone=-1,lastTier;
+  function nextStyle(){
+    if(!bag.length){
+      bag.push(...styles.keys());
+      for(let i=bag.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [bag[i],bag[j]]=[bag[j],bag[i]];
+      }
+    }
+    const end=bag.length-1;
+    if(end>0 && bag[end]===lastStyle){
+      const j=Math.floor(Math.random()*end);
+      [bag[end],bag[j]]=[bag[j],bag[end]];
+    }
+    return bag.pop();
+  }
+
+  function position(zoneSet){
+    // Subtract occupied bands before sampling, even for rapid volleys.
+    const slots=[];
+    zoneSet.forEach((zone,index)=>{
+      let [low,high]=zone.x;
+      for(const r of rockets){
+        if(r.shape)continue;
+        if(r.x<=low)low=Math.max(low,r.x+.20001);
+        else high=Math.min(high,r.x-.20001);
+      }
+      // Each zone is at most .20 wide, so an occupied center blocks it.
+      if(low<=high)slots.push({index,low,high});
+    });
+    const other=slots.filter(slot=>slot.index!==lastZone);
+    const choices=other.length?other:slots;
+    if(!choices.length)return null;
+    const {index,low,high}=choices[Math.floor(Math.random()*choices.length)];
+    lastZone=index;
+    return {x:between(low,high),y:between(...zoneSet[index].y)};
+  }
+
+  function launch(templateId,ambient=false,viewport={width:innerWidth,height:innerHeight}){
+    const isMobile=viewport.width<768;
+    const zoneSet=isMobile?zones.mobile:zones.desktop;
+    let spot=rockets.length<3 && position(zoneSet);
+    while(!spot){
+      if(ambient)return false;
+      // Give participant launches priority over ambient shells.
+      const index=rockets.findIndex(r=>r.ambient);
+      rockets.splice(index<0?0:index,1);
+      spot=position(zoneSet);
+    }
+    const {x,y}=spot;
     const chosen=styles.indexOf(templateId?.replace(/^(?:s\d{4}_)?firework_/,''));
-    const style=chosen<0?serial%styles.length:chosen;
-    const sparks=[],side=serial++%2?1:-1;
-    const count=compact?60:96;
+    const style=chosen<0?(templateId?0:nextStyle()):chosen;
+    lastStyle=style;
+    const roll=Math.random();
+    const tier=lastTier==='large'?'medium':roll<.30?'small':roll<.80?'medium':'large';
+    lastTier=tier;
+    const depth=between(...tiers[tier])*between(...styleScale[styles[style]]);
+    const scale=Math.min(depth,y<.22?.82:Infinity)*(isMobile?.68:1);
+    const brightness=Math.min(1,.75+.25*scale);
+    const lifetime=1+.15*(scale-1);
+    let duration=2.65;
+    const sparks=[];
+    const count=isMobile?Math.round((compact?60:96)*.72):(compact?60:96);
     const main=[0,4,2,1,0,0,3,2][style];
     // A shaped outer shell followed by a smaller, contrasting core.
     for(let i=0;i<count*1.5;i++){
@@ -52,28 +138,39 @@ export function fireworks({preview=false}={}){
       }
       const split=!inner && i%(count/6)===0 && style!==3 && style!==6;
       sparks.push({dx,dy,color,split,delay:inner ? .18 : 0,phase:Math.random()*turn,
-        life:(style===5?2.05:1.55)+Math.random()*.4});
+        life:((style===5?2.05:1.55)+Math.random()*.4)*lifetime});
+      duration=Math.max(duration,sparks[i].delay+sparks[i].life);
     }
-    rockets.push({side,main,style,sparks,age:0,y:.302+Math.random()*.034});
+    rockets.push({ambient,x,y,scale,brightness,duration,main,style,sparks,age:0});
+    return true;
+  }
+
+  function launchShape(sparks,left){
+    rockets.length=0;
+    rockets.push({shape:true,left,main:0,sparks,age:0});
   }
 
   function draw(ctx,dt,w,h){
     if(!rockets.length)return;
-    const radius=preview?Math.min(w,h)*.39:Math.min(w*.188,h*.202);
+    const normalRadius=(preview?Math.min(w,h)*.39:Math.min(w*.188,h*.202));
     ctx.save();
     ctx.globalCompositeOperation='lighter';
     ctx.lineCap='round';
     for(let i=rockets.length-1;i>=0;i--){
-      const r=rockets[i],x=preview?w/2:w*(.5+r.side*.292),y=preview?h*.47:h*r.y;
+      const r=rockets[i],mobile=w<768;
+      const radius=r.shape ? Math.min(w*(mobile?.24:.155),h*(mobile?.155:.215)) : normalRadius*r.scale;
+      const side=mobile?.25:.24;
+      const x=w*(r.shape ? (r.left?side:1-side) : r.x);
+      const y=h*(r.shape ? (mobile?.28:.38) : r.y);
       r.age+=dt;
       const t=r.age-.55;
-      if(t>=2.65){rockets.splice(i,1);continue;}
+      if(t>=(r.duration??2.65)){rockets.splice(i,1);continue;}
       // Keep the ascending trail briefly visible under the opening bloom.
       if(t<.32){
         for(let j=0;j<32;j++){
           const u=(j*.01-t)/.55;
           if(u<0 || u>1)continue;
-          const px=x-r.side*radius*.32*u,py=y+radius*1.6*u*u;
+          const px=x+(w<768?(x<w/2?1:-1):0)*radius*.16*u,py=y+radius*1.6*u*u;
           const size=15-j*.35;
           ctx.globalAlpha=(1-j/32)*.8;
           ctx.drawImage(lights[0],px-size/2,py-size/2,size,size);
@@ -81,18 +178,19 @@ export function fireworks({preview=false}={}){
       }
       if(t<0)continue;
       const halo=radius*(.45+Math.min(t,1));
-      ctx.globalAlpha=.55*Math.exp(-3*t);
+      ctx.globalAlpha=.55*Math.exp(-3*t)*(r.brightness??1);
       ctx.drawImage(lights[r.main],x-halo,y-halo,halo*2,halo*2);
       const gravity=radius*(r.style===5 ? .24 : .115);
-      const size=Math.min(16,Math.max(9,radius*.105));
+      const size=r.shape ? Math.min(11,Math.max(6,radius*.068)) : Math.min(16,Math.max(9,radius*.105))*(mobile?.68:1);
       for(const s of r.sparks){
         const age=t-s.delay;
         if(age<0 || age>=s.life)continue;
-        const fade=Math.min(1,(s.life-age)*1.6);
+        const fade=Math.min(1,(s.life-age)*1.6)*(r.brightness??1);
         const dist=radius*(1-Math.exp(-3.7*age));
         const px=x+s.dx*dist,py=y+s.dy*dist+gravity*age*age;
         // Stretch the early rays, then let their tails catch up as the embers fall.
-        const past=Math.max(age*.24,age-(r.style===5 ? .72 : .48));
+        const trail=r.style===5 ? .72 : .48;
+        const past=Math.max(age*.24,age-trail);
         const tail=radius*(1-Math.exp(-3.7*past));
         const tx=x+s.dx*tail,ty=y+s.dy*tail+gravity*past*past;
         ctx.globalAlpha=fade*.42;
@@ -111,7 +209,8 @@ export function fireworks({preview=false}={}){
         ctx.globalAlpha=fade*flicker;
         ctx.drawImage(lights[s.color],px-size/2,py-size/2,size,size);
         ctx.fillStyle='#fff6cf';
-        ctx.fillRect(px-1.2,py-1.2,2.4,2.4);
+        const core=r.shape ? size*.065 : 1.2;
+        ctx.fillRect(px-core,py-core,core*2,core*2);
         const secondary=age-.58-s.phase*.045;
         if(s.split && secondary>0 && secondary<.72){
           const spread=radius*.19*(1-Math.exp(-5*secondary));
@@ -129,5 +228,5 @@ export function fireworks({preview=false}={}){
     }
     ctx.restore();
   }
-  return {launch,draw,clear(){rockets.length=0;}};
+  return {launch,launchShape,draw,clear(){rockets.length=0;},get active(){return rockets.length;}};
 }

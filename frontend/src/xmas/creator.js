@@ -1,4 +1,4 @@
-import { avatarUrl, decorationUrl, setAvatarCatalog } from './souvenir.js';
+import { fallbackImage, avatarUrl, decorationUrl, setAvatarCatalog } from './souvenir.js';
 
 const privacy = {
   PUBLIC:'สาธารณะ • แสดงชื่อและรูปที่อนุมัติแล้ว',
@@ -17,7 +17,7 @@ export function openCreator({type="ORNAMENT",guestPolicy=true,onQuota,dialog,fes
       !settings.avatars.length || (!settings.allowCustomWish && !presets.length)) {
     return notice('ขณะนี้ยังไม่เปิดให้'+verb);
   }
-  setAvatarCatalog(settings.avatars);
+  setAvatarCatalog([...settings.avatars,...(settings.retainedAvatars||[])]);
   dialog.innerHTML = `<form class="wc" autocomplete="off">
     <header><h2>${verb}</h2><button type="button" aria-label="ปิด">×</button></header>
     <fieldset>
@@ -69,6 +69,7 @@ export function openCreator({type="ORNAMENT",guestPolicy=true,onQuota,dialog,fes
       if (fire && name==='templateId') {
         img.parentElement.textContent=row.name;
       } else {
+        img.onerror=()=>fallbackImage(img,name==='templateId');
         img.src = source(row.id);
         img.alt = row.name;
       }
@@ -106,6 +107,8 @@ export function openCreator({type="ORNAMENT",guestPolicy=true,onQuota,dialog,fes
     render();
   }
   f.photo.onchange = updatePhoto;
+  find('.wc-item').onerror=e=>fallbackImage(e.target,true);
+  find('.wc-face').onerror=e=>fallbackImage(e.target);
   function render() {
     f.wishText.hidden = !!f.preset.value;
     f.wishText.required = !f.preset.value;

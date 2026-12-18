@@ -1,9 +1,8 @@
-import { backgrounds, catalog, previewImage } from './assets.js';
+import { companyLogo, backgrounds, catalog, previewImage } from './assets.js';
 import { ornamentKey } from './scene.js';
 
 const folder = new URL('../../assets/events/xmas/', import.meta.url);
 const mascot = new URL('avatars/aconnii.webp', folder).href;
-const logo = new URL('../assets/aconnect-logo.png', import.meta.url).href;
 const builtins = { avatar_star:catalog.star, avatar_cat:null };
 const cat = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <path fill="#fcb84b" d="M9 54V5L37 24Q50 21 63 24L91 5V54A41 39 0 1 1 9 54"/>
@@ -28,7 +27,7 @@ let artwork={};
 export function setSceneArtwork(scene,mediaUrl){
   artwork={};
   for(const item of scene?.ornaments||[])artwork[item.id]=mediaUrl(item.asset);
-  for(const key of ['mobile','tree','topper'])if(scene?.[key])artwork[key]=mediaUrl(scene[key]);
+  for(const key of ['logo','mobile','tree','topper'])if(scene?.[key])artwork[key]=mediaUrl(scene[key]);
 }
 export function decorationUrl(id) {
   if(Object.hasOwn(artwork,id))return artwork[id];
@@ -40,10 +39,19 @@ export function adminThumbnail(src) {
   return previewImage(new URL('preview/'+src.slice(folder.href.length),folder).href).src;
 }
 
-async function load(src) {
+const gold=new URL(catalog['ball-gold'],folder).href;
+export function fallbackImage(image,ornament=false){
+  const fallback=ornament?gold:mascot;
+  if(image.src!==fallback)image.src=fallback;
+}
+async function load(src,fallback) {
   const image = new Image();
   image.src = src;
-  await image.decode();
+  try{await image.decode();}
+  catch(error){
+    if(!fallback || image.src===String(fallback))throw error;
+    return load(fallback);
+  }
   return image;
 }
 
@@ -80,9 +88,9 @@ export async function souvenir(release, base, share = false, settings = {}) {
   const nickname = release.visibility === 'ANONYMOUS' ? 'ผู้ร่วมเทศกาล' : release.nickname;
   const family = getComputedStyle(document.body).fontFamily;
   const [bg, tree, topper, ornament, avatar, brand] = await Promise.all([
-    load(artwork.mobile || new URL(backgrounds.mobile, folder)), load(artwork.tree || new URL(catalog.tree, folder)),
-    load(artwork.topper || new URL(catalog.topper, folder)), load(release.type==='FIREWORK'?new URL(catalog.star,folder):decorationUrl(release.templateId)),
-    load(avatarUrl({...release, hasCustomAvatar:publicPhoto}, base)).catch(() => load(mascot)), load(logo),
+    load(artwork.mobile || new URL(backgrounds.mobile, folder),new URL(backgrounds.mobile,folder)), load(artwork.tree || new URL(catalog.tree, folder),new URL(catalog.tree,folder)),
+    load(artwork.topper || new URL(catalog.topper, folder),new URL(catalog.topper,folder)), load(release.type==='FIREWORK'?new URL(catalog.star,folder):decorationUrl(release.templateId),gold),
+    load(avatarUrl({...release, hasCustomAvatar:publicPhoto}, base)).catch(() => load(mascot)), load(artwork.logo || companyLogo,companyLogo),
     document.fonts.load('40px ' + family, release.wishText),
     document.fonts.load('bold 50px ' + family, nickname + title + subtitle),
   ]);

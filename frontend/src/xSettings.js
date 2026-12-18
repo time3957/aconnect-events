@@ -38,12 +38,12 @@
     module.exports = { localTime, schedule, forecast, validateWish };
     return;
   }
-  window.xSettings = async function ({ root, tab, get, save, esc, dirty, signal, base, season }) {
+  window.xSettings = async function ({ root, tab, get, save, esc, dirty, signal, base, season, addOrnament }) {
     const template = types.includes(tab.toUpperCase());
     const preset = tab === 'presets', avatar = tab === 'avatars';
     const type = template ? tab.toUpperCase() : null;
     const [data,art,fx] = await Promise.all([
-      get(template ? '/templates?type=' + type : '/settings'),
+      get(template ? '/templates?type=' + type : avatar?'/settings?avatarUsage=1':'/settings'),
       avatar || type==='ORNAMENT' ? import(base+'/src/xmas/souvenir.js') : null,
       type==='FIREWORK' ? import(base+'/src/xmas/fireworks.js') : null,
     ]);
@@ -179,14 +179,33 @@
       }
       return `<img class="x-art" src="${esc(src)}" alt="${label}">`;
     };
-    root.innerHTML = `<div class="x-card"><button class="x-btn x-primary" id="x-new">+ เพิ่มรายการ</button>
+    const canUpload=tab==='ornament' && season && addOrnament;
+    root.innerHTML = `${canUpload?`<section class="x-card">
+      <h3>ของแขวนต้นคริสต์มาส</h3>
+      <p>เพิ่มรูปให้ผู้เล่นเลือกตอนแขวนคำอวยพร ใช้ภาพ PNG หรือ WebP พื้นโปร่งใสทรงสี่เหลี่ยมจัตุรัส</p>
+      <button type="button" class="x-btn x-primary" id="x-add-ornament">+ เพิ่มของแขวนจากรูปภาพ</button>
+      <p>เลือกไฟล์หรือรูปจากคลังใน Studio ตั้งชื่อ ปรับขนาด แล้วเผยแพร่ฉาก</p>
+    </section>`:''}<div class="x-card"><button class="x-btn ${canUpload?'':'x-primary'}" id="x-new">${canUpload?'เพิ่ม Template ด้วย Reference (ขั้นสูง)':avatar?'+ เพิ่ม Avatar จากรูปภาพ':'+ เพิ่มรายการ'}</button>
       ${preset ? '<label>ประเภท<select id="x-filter"><option value="ALL">ทั้งหมด</option><option>ORNAMENT</option><option>FIREWORK</option></select></label>' : ''}
       <div id="x-edit"></div><div class="x-scroll"><table><thead><tr><th>ลำดับ</th><th>${preset?'ประเภท':'ตัวอย่าง'}</th><th>${preset?'คำอวยพร':'ชื่อ'}</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody></tbody></table></div></div>`;
     function list() {
       const filter = find('#x-filter')?.value;
       find('tbody').innerHTML = records.map((a,i)=>filter && filter!=='ALL' && filter!==a.type ? '' :
-        `<tr><td>${a.sortOrder}</td><td>${preview(a,i)}</td><td>${esc(a.name ?? a.wishText)}</td><td>${a.isActive?'เปิด':'ปิด'}</td><td><button class="x-btn" data-edit="${i}">แก้ไข</button></td></tr>`).join('') || '<tr><td colspan="5">ยังไม่มีรายการ</td></tr>';
+        `<tr><td>${a.sortOrder}</td><td>${preview(a,i)}</td><td>${esc(a.name ?? a.wishText)}</td><td>${a.isActive?'เปิด':'ปิด'}</td><td><button class="x-btn" data-edit="${i}">แก้ไข</button>${avatar && /^item_[0-9]+_[0-9]+_[0-9]+$/.test(a.id)
+          ? ` <button type="button" class="x-btn" data-remove-avatar="${i}" aria-label="ลบ Avatar ${esc(a.name)}">ลบ</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5">ยังไม่มีรายการ</td></tr>';
     }
+    if(avatar && data.trash){
+      const bin=document.createElement('details');
+      bin.className='x-card';
+      bin.innerHTML='<summary>ถังขยะ Avatar ('+data.trash.length+')</summary>'+data.trash.map((a,i)=>
+        `<p>${esc(a.name)} · ${esc(a.deletedAt.slice(0,10))} <button type="button" class="x-btn" data-restore="${i}">กู้คืน</button></p>`).join('');
+      bin.onclick=e=>{
+        const row=data.trash[e.target.dataset.restore];
+        if(row && (!changed || confirm('ละทิ้งข้อมูลที่ยังไม่ได้บันทึก?')))save('/settings/avatar/restore',{id:row.id},'POST','กู้คืน Avatar '+row.name+' ในรอบนี้?');
+      };
+      root.append(bin);
+    }
+    if(canUpload)find('#x-add-ornament').onclick=addOrnament;
     if (preset) find('#x-filter').onchange = list;
     list();
     if(sky){
@@ -225,6 +244,7 @@
       if (changed && !confirm('ละทิ้งการแก้ไขหรือไม่?')) return;
       dirty(changed=false);
       const old=records[index], item=old || {isActive:true,sortOrder:records.length};
+      let imageBase64='';
       const form=editor(find('#x-edit'),`<h3>${old?'แก้ไข':'เพิ่มรายการ'} · ${type || (avatar?'Avatar':'คำอวยพร')}</h3><div class="x-form">`+
         (preset ? '<label>กิจกรรม<select name="type">'+options(types.map(t=>[t,t]),item.type || find('#x-filter').value)+'</select></label>'+field('wishText','ข้อความ',item.wishText,'required maxlength="200"') :
           field('name','ชื่อที่แสดง',item.name,'required maxlength="60"'))+
@@ -243,33 +263,92 @@
           }
           const next=records.map(({hasImage,...entry})=>entry);
           next[old?index:next.length]={...patch,id:old?.id || 'item_'+crypto.getRandomValues(new Uint32Array(3)).join('_')};
+          if(avatar && !old){
+            if(!imageBase64)throw Error('กรุณาเลือกรูป Avatar ก่อนบันทึก');
+            const entry=next[next.length-1];
+            return save(async request=>{
+              const read=async()=> (await request('/settings')).festival.settings.avatars.map(({hasImage,...row})=>row);
+              const write=avatars=>request('/settings',{method:'PATCH',jsonBody:{settings:{avatars}}});
+              const rows=await read();
+              await write([...rows,{...entry,isActive:false}]);
+              try{
+                await request('/settings/avatar',{method:'POST',jsonBody:{id:entry.id,imageBase64}});
+                if(entry.isActive){
+                  const latest=await read();
+                  await write(latest.map(row=>row.id===entry.id?{...row,isActive:true}:row));
+                }
+              }catch(error){
+                if(!signal.aborted){
+                  dirty(false);
+                  find('#x-edit').innerHTML='<p role="alert">สร้างรายการแล้ว แต่บันทึกไม่ครบ กรุณารีเฟรชแล้วแก้ไขรายการเดิมเพื่อป้องกันรายการซ้ำ</p>';
+                }
+                throw error;
+              }
+              return {};
+            });
+          }
           return save('/settings',{settings:{[preset?'presetWishes':'avatars']:next}});
         });
       const close=document.createElement('button');
       close.type='button';close.className='x-btn';close.textContent='ยกเลิก';
       close.onclick=()=>{if(!changed||confirm('ละทิ้งการแก้ไข?')){dirty(changed=false);find('#x-edit').replaceChildren();}};
       form.append(close);
-      if (avatar && old) {
-        form.insertAdjacentHTML('afterend','<div class="x-card"><label>เปลี่ยนภาพแยกจากข้อมูลด้านบน · JPG, PNG, WebP ≤ 5 MB<input type="file" accept="image/jpeg,image/png,image/webp"></label><button class="x-btn" id="x-upload">อัปโหลดภาพ</button><p role="alert"></p></div>');
-        find('#x-upload').onclick=async event=>{
-          const box=event.currentTarget.parentElement;
-          try {
-            if(changed) throw Error('บันทึกชื่อและลำดับก่อนเปลี่ยนรูป');
-            const file=box.querySelector('input').files[0];
-            if(!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || file.size>5242880) throw Error('เลือกไฟล์ภาพที่รองรับไม่เกิน 5 MB');
-            const bitmap=await createImageBitmap(file);
-            const valid=Math.min(bitmap.width,bitmap.height)>=16 && Math.max(bitmap.width,bitmap.height)<=8192 && bitmap.width*bitmap.height<=4000000;
+      if(avatar){
+        const box=document.createElement('div');
+        box.className='x-card';
+        box.innerHTML=`<label>${old?'เปลี่ยนรูป':'เลือกรูป Avatar'} · PNG, WebP หรือ JPG ไม่เกิน 5 MB
+          <input type="file" accept="image/jpeg,image/png,image/webp"></label>
+          <p>แนะนำภาพสี่เหลี่ยมจัตุรัส วางใบหน้าไว้ตรงกลาง ระบบย่อภาพให้อัตโนมัติ</p>
+          <img hidden width="96" height="96" style="border-radius:50%;object-fit:cover" alt="ตัวอย่าง Avatar">
+          <p role="alert"></p>${old?'<button type="button" class="x-btn" id="x-upload" disabled>อัปโหลดภาพ</button>':''}`;
+        if(old)form.after(box);else form.querySelector('h3').after(box);
+        const input=box.querySelector('input'),img=box.querySelector('img');
+        const submit=old?box.querySelector('button'):form.querySelector('[type=submit]');
+        if(!old)submit.disabled=true;
+        input.onchange=async()=>{
+          const file=input.files[0];
+          imageBase64='';img.hidden=true;submit.disabled=true;
+          const alert=box.querySelector('[role=alert]');
+          alert.textContent='';
+          if(!file)return;
+          input.disabled=true;
+          try{
+            if(!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size>5242880)throw Error('เลือกไฟล์ภาพที่รองรับไม่เกิน 5 MB');
+            const {prepareImage}=await import(base+'/src/xmas/studio.js');
+            const resized=await prepareImage(file,'avatar');
+            const bitmap=await createImageBitmap(resized);
+            const valid=Math.min(bitmap.width,bitmap.height)>=16 && bitmap.width*bitmap.height<=4000000;
             bitmap.close();
-            if(!valid) throw Error('ขนาดภาพไม่ถูกต้อง จำกัด 4 ล้านพิกเซล');
-            const reader=new FileReader();
-            reader.onload=()=>{if(box.isConnected && !changed) save('/settings/avatar',{id:old.id,imageBase64:reader.result},'POST');};
-            reader.readAsDataURL(file);
-          } catch(error){box.querySelector('p').textContent=error.message;}
+            if(!valid)throw Error('ภาพต้องมีขนาดอย่างน้อย 16 × 16 px และไม่เกิน 4 ล้านพิกเซลหลังย่อ');
+            imageBase64=await new Promise((resolve,reject)=>{
+              const reader=new FileReader();
+              reader.onload=()=>resolve(reader.result);
+              reader.onerror=()=>reject(Error('อ่านไฟล์ไม่ได้'));
+              reader.readAsDataURL(resized);
+            });
+            img.src=imageBase64;img.hidden=false;submit.disabled=false;
+            const name=form.elements.namedItem('name');
+            if(!old && !name.value.trim())name.value=file.name.replace(/\.[^.]+$/,'').slice(0,60);
+          }catch(error){alert.textContent=error.message;input.value='';}
+          finally{input.disabled=false;}
+        };
+        if(old)submit.onclick=()=>{
+          if(changed){box.querySelector('[role=alert]').textContent='บันทึกชื่อและลำดับก่อนเปลี่ยนรูป';return;}
+          if(imageBase64)save('/settings/avatar',{id:old.id,imageBase64},'POST','บันทึกรูปใหม่สำหรับรอบนี้? คำอวยพรเดิมจะเก็บภาพที่เคยเลือกไว้');
         };
       }
       form.scrollIntoView({block:'nearest'});
     }
     find('#x-new').onclick=()=>edit();
-    find('tbody').onclick=e=>{if(e.target.dataset.edit!==undefined) edit(Number(e.target.dataset.edit));};
+    find('tbody').onclick=e=>{
+      const {edit:index,removeAvatar}=e.target.dataset;
+      if(index!==undefined)return edit(Number(index));
+      if(!avatar || removeAvatar===undefined)return;
+      const item=records[Number(removeAvatar)];
+      if(changed && !confirm('หากลบสำเร็จ การแก้ไขที่ยังไม่ได้บันทึกจะหายไป ดำเนินการต่อหรือไม่?'))return;
+      const count=data.usage?.[item.id]||0;
+      return save('/settings/avatar/remove',{id:item.id,confirmCount:count},'POST',
+        'ลบ Avatar “'+item.name+'” ออกจากตัวเลือกในรอบ '+f.id.slice(-4)+' หรือไม่? คำอวยพร '+count+' รายการจะใช้ Aconnii มาตรฐานแทน กู้คืนได้จากถังขยะ');
+    };
   };
 })();

@@ -11,6 +11,11 @@ export function winterAudio(button,signal,notice) {
     if (!tracks.has(key)) {
       const audio=new Audio(key==='music' && music ? music : new URL('../../assets/events/xmas/audio/'+recordings[key],import.meta.url));
       audio.loop=key==='music';
+      if(audio.loop && music)audio.addEventListener('error',()=>{
+        if(signal.aborted || tracks.get(key)!==audio)return;
+        audio.src=new URL('../../assets/events/xmas/audio/'+recordings.music,import.meta.url).href;
+        play(key);
+      },{once:true});
       tracks.set(key,audio);
     }
     const audio=tracks.get(key);

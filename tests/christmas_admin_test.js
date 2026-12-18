@@ -172,3 +172,37 @@ test('admin releases use scoped pagination, escaped search and preview link', as
   assert.equal(result.releases[0].adminAvatarPreviewUrl, '/api/admin/avatars/photo/256?eventId=xmas-2027');
   assert.equal((await call('releases?type=LANTERN')).status, 400);
 });
+
+test('Avatar trash requires current usage confirmation and protects the last active choice', async t=>{
+  const id='item_11_22_33', row={id,name:'Santa',isActive:true,sortOrder:2};
+  const previous=festival.settings.avatars;
+  t.after(()=>{festival.settings.avatars=previous;delete festival.avatarTrash;});
+  festival.settings.avatars=[row];
+  const writes=[];
+  t.mock.method(db,'collection',name=>({
+    async countDocuments(filter){
+      assert.equal(name,'releases');
+      assert.deepEqual(filter,{festivalId,defaultAvatarId:id});
+      return 2;
+    },
+    async updateOne(filter,update){
+      assert.equal(name,'festivals');
+      assert.equal(filter._id,festivalId);
+      assert.equal(filter.eventId,eventId);
+      writes.push(update);
+      return {matchedCount:1};
+    }
+  }));
+  const remove=confirmCount=>call('settings/avatar/remove','POST',{id,confirmCount});
+  assert.equal((await remove(2)).status,409);
+  const builtin={id:'avatar_cat',isActive:true};
+  festival.settings.avatars.push(builtin);
+  assert.equal((await call('settings/avatar/remove','POST',{id:builtin.id})).status,400);
+  assert.equal((await remove(1)).status,409);
+  assert.equal(writes.length,0);
+  assert.equal((await remove(2)).status,200);
+  festival.avatarTrash=[writes[0].$push.avatarTrash];
+  festival.settings.avatars=[builtin];
+  assert.equal((await call('settings/avatar/restore','POST',{id})).status,200);
+  assert.deepEqual(writes[1].$push['settings.avatars'],row);
+});

@@ -114,7 +114,7 @@ async function handleFestivalRoutes(req, res, pathname, query, sendJson, parseBo
     const catalog = pathname.match(/^\/api\/catalog-avatars\/([A-Za-z0-9_-]{1,80})$/);
     if (req.method === 'GET' && catalog) {
       const id = catalog[1];
-      if (!festival.settings.avatars.some(a => a.isActive && a.id === id)) return sendJson(res, 404, { ok: false });
+      if (festival.avatarDefaults?.includes(id) || !festival.settings.avatars.some(a => a.id === id && (a.isActive || a.retained))) return sendJson(res, 404, { ok: false });
       let bytes;
       try {
         bytes = await fs.promises.readFile(catalogPath(id,festivalId), { flag: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW });
@@ -127,7 +127,9 @@ async function handleFestivalRoutes(req, res, pathname, query, sendJson, parseBo
     }
     if (req.method === 'GET' && pathname === '/api/festival') {
       const view = christmasConfig.publicChristmasConfig(festival);
-      await Promise.all(view.settings.avatars.map(async avatar => {
+      view.settings.retainedAvatars=festival.settings.avatars.filter(a=>a.retained && !a.isActive).map(({id})=>({id}));
+      await Promise.all([...view.settings.avatars,...view.settings.retainedAvatars].map(async avatar => {
+        if(festival.avatarDefaults?.includes(avatar.id))return;
         const file = await fs.promises.lstat(catalogPath(avatar.id,festivalId)).catch(error => {
           if (error.code !== 'ENOENT') throw error;
         });

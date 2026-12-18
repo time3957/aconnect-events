@@ -20,3 +20,14 @@
   #btn-xmas-admin {top:calc(5% - 14px);bottom:auto}
   #xmas-heading {top:3%}
 }
+
+:is(#x-stage,#xs-stage) img.x-company-logo {
+  inset:calc(20px + env(safe-area-inset-top)) auto auto calc(28px + env(safe-area-inset-left));
+  z-index:4;width:auto;height:46px;aspect-ratio:1;
+  box-sizing:border-box;object-fit:contain;pointer-events:none;
+  filter:drop-shadow(0 0 3px rgba(255,255,255,.55));
+}
+:is(#x-stage,#xs-stage) img.x-company-logo.portrait {
+  inset:calc(14px + env(safe-area-inset-top)) auto auto calc(16px + env(safe-area-inset-left));
+  width:auto;height:32px;aspect-ratio:1;
+}

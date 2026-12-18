@@ -77,3 +77,20 @@ test('responsive slots, full shuffled pass and return of older wishes',async()=>
     assert.ok(returns>=2);
   }
 });
+
+import {fireworkRhythm} from '../frontend/src/xmas/fireworks.js';
+
+test('ambient rhythms leave room for fading shells and preserve the classic interval',()=>{
+  assert.deepEqual(fireworkRhythm('classic'),[6]);
+  assert.equal(fireworkRhythm(),fireworkRhythm('mixed'));
+  assert.ok(fireworkRhythm('continuous').every(n=>n>=1.35 && n<=1.65));
+  assert.ok(fireworkRhythm('pairs').every((n,i)=>i%2?n>=3:n<.5));
+  assert.ok(fireworkRhythm('mixed').some(n=>n<.5));
+  assert.ok(fireworkRhythm('mixed').some(n=>n>1 && n<2));
+  for(const mode of ['mixed','continuous','pairs','classic']){
+    const gaps=fireworkRhythm(mode);
+    for(let i=0;i<gaps.length;i++){
+      assert.ok(gaps[i]+gaps[(i+1)%gaps.length]+gaps[(i+2)%gaps.length]>3.2);
+    }
+  }
+});

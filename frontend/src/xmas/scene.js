@@ -1,6 +1,7 @@
+import {mascotFirework} from './mascot-firework.js';
 import {rotation} from './rotation.js';
-import {fireworks} from './fireworks.js';
-import { backgrounds, catalog, ornaments, previewImage } from './assets.js';
+import {fireworks,fireworkRhythm} from './fireworks.js';
+import { companyLogo, backgrounds, catalog, ornaments, previewImage } from './assets.js';
 // Artwork is relative to this module, including when hosted below /events.
 const folder = new URL('../../assets/events/xmas/', import.meta.url);
 // Normalized anchors are independent of the releases assigned to them.
@@ -88,11 +89,16 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
   const scene=document.createElement('canvas'), weather=document.createElement('canvas');
   scene.id=preview?'studio-art':'x-scene';
   weather.id=preview?'studio-effects':'x-weather';
-  stage.replaceChildren(village,scene,weather);
+  const brand=new Image();
+  brand.className='x-company-logo';
+  brand.alt=design.logo?'โลโก้บริษัท':'ACONNECT';
+  brand.onerror=()=>{brand.onerror=null;brand.src=companyLogo;};
+  brand.src=design.logo && mediaUrl ? mediaUrl(design.logo) : companyLogo;
+  stage.replaceChildren(village,scene,weather,brand);
   const ctx=scene.getContext('2d'), fx=weather.getContext('2d');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   // Keep anchor geometry identical across browsers; the release ID picks a slot.
-  const slots=anchors(()=>.5), art=new Map(), sky=fireworks();
+  const slots=anchors(()=>.5), art=new Map(), sky=fireworks(), mascot=mascotFirework();
   let tier,started=false;
   const feed=rotation(slots,loadPage,redraw);
   const animate=()=>settings.animationEnabled!==false && !reduced.matches && !document.hidden;
@@ -114,7 +120,7 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
     incoming.clear();
     feed.reset();
     finish();
-    sky.clear();
+    sky.clear();mascot.clear();
     village.removeAttribute('src');
     stage.replaceChildren();
     art.forEach(bitmap=>bitmap.close());
@@ -129,20 +135,24 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
     village.style.transform='scale('+((design[mobile?'mobileZoom':'desktopZoom']||100)/100)+')';
     if(mobile===portrait)return;
     portrait=mobile;
+    brand.classList.toggle('portrait',mobile);
+    const original=new URL(mobile?backgrounds.mobile:backgrounds.desktop,folder).href;
+    village.onerror=()=>{if(!signal.aborted && village.src!==original)village.src=original;};
     village.src=new URL(asset(mobile?'mobile':'desktop',mobile ? backgrounds.mobile : backgrounds.desktop),folder);
   }
   await styled;
   if(signal.aborted)return;
   background();
   village.onload=()=>{if(ready && !signal.aborted)layout();};
-  village.onerror=()=>{if(!signal.aborted && document.getElementById('x-note'))document.getElementById('x-note').textContent='โหลดภาพพื้นหลังไม่สำเร็จ';};
+
 
   // Limit simultaneous decodes and keep small ornaments as downsampled bitmaps.
   const queue=Object.entries(catalog).map(([key,path])=>[key,asset(key,path)]);
   for(const item of [...layers,...extra.values()])queue.push([item.id,mediaUrl(item.asset)]);
   async function decode(){
     while(queue.length && !signal.aborted){
-      const [key,path]=queue.shift();
+      const [key,path,retry]=queue.shift();
+      try{
       const url=new URL(path,folder);
       let source;
       if(preview && path.startsWith('preview/')){
@@ -164,13 +174,26 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
       const bitmap=await createImageBitmap(source,preview && source instanceof Image ? {} : options);
       if(signal.aborted){bitmap.close();return;}
       art.set(key,bitmap);
+      }catch(error){
+        if(signal.aborted)return;
+        if(layers.some(item=>item.id===key))continue;
+        const fallback=extra.has(key)?catalog['ball-gold']:catalog[key];
+        if(!fallback || retry || path===fallback)throw error;
+        queue.push([key,fallback,true]);
+      }
     }
   }
-  await Promise.all([decode(),decode(),decode(),village.decode()]);
+  await Promise.all([decode(),decode(),decode(),village.decode().catch(async error=>{
+    if(signal.aborted)return;
+    const original=new URL(portrait?backgrounds.mobile:backgrounds.desktop,folder).href;
+    if(village.src!==original)village.src=original;
+    await village.decode();
+  })]);
   if(signal.aborted)return;
 
   function draw(key,x,y,w,target=ctx){
     const img=art.get(key);
+    if(!img)return;
     const h=w*img.height/img.width;
     target.drawImage(img,x-w/2,y-h/2,w,h);
   }
@@ -281,12 +304,18 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
     sequence=null;
   }
   // Scene time pauses with the tab. Ambient bursts never submit a wish or play audio.
-  const burstInterval=6;
-  let nextBurst=2;
+  let rhythm=fireworkRhythm(design.fireworkRhythm);
+  let beat=0,nextBurst=2,nextMascot=Infinity; // Automatic mascot show paused (previously 35s).
+  function resetShow(){
+    beat=0;
+    nextBurst=clock+(rhythm.length===1?6:2);
+  }
   function launch(templateId){
     if(animate() && settings.fireworksEnabled!==false){
+      mascot.clear();
+
       sky.launch(templateId);
-      nextBurst=clock+burstInterval;
+      resetShow();
       sound('fireworks');
       return true;
     }
@@ -365,11 +394,22 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
     fx.globalCompositeOperation='source-over';
     fx.fillStyle='#fff';
     decorations();
-    if(dt>0 && !sequence && settings.fireworksEnabled!==false && clock>=nextBurst){
-      sky.launch();
-      nextBurst=clock+burstInterval;
+    if(dt>0 && !sequence && settings.fireworksEnabled!==false && clock>=nextMascot){
+      sky.clear();
+      mascot.launch();
+      nextMascot=clock+45;
+      weather.dataset.mascotBursts=String(Number(weather.dataset.mascotBursts||0)+1);
+
+      nextBurst=clock+rhythm[beat];
+    }
+    if(dt>0 && !sequence && !mascot.active && settings.fireworksEnabled!==false && clock>=nextBurst){
+      if(sky.launch(undefined,true)){
+        nextBurst=clock+rhythm[beat];
+        beat=(beat+1)%rhythm.length;
+      }else nextBurst=clock+.35;
     }
     sky.draw(fx,dt,width,height);
+    mascot.draw(fx,dt,width,height);
     if(settings.snowEnabled!==false)for(let i=0;i<flakes.length;i++){
       const f=flakes[i];
       f.y=(f.y+dt*f.speed)%height;
@@ -403,7 +443,7 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
     cancelAnimationFrame(frame);
     last=nextPaint=0;
     const active=animate();
-    if(!active){finish();sky.clear();}
+    if(!active){finish();sky.clear();mascot.clear();}
     redraw();
     weather.dataset.running=String(active);
     if(active)frame=requestAnimationFrame(tick);
@@ -436,7 +476,14 @@ export async function mount(stage,signal,{settings={},onSelect,loadPage,onSound,
   function update(next){
     if(signal.aborted)return;
     settings={...settings,...next};
-    if(settings.fireworksEnabled===false)sky.clear();
+    const nextRhythm=fireworkRhythm(settings.scene?.fireworkRhythm);
+    if(nextRhythm!==rhythm){
+      rhythm=nextRhythm;
+      beat=0;
+      nextBurst=clock+.35;
+    }
+    weather.dataset.rhythm=settings.scene?.fireworkRhythm||'mixed';
+    if(settings.fireworksEnabled===false){sky.clear();mascot.clear();}
     if(tree)capacity();
     motion();
     schedule();

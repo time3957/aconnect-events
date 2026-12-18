@@ -12,6 +12,7 @@ module.exports=async({ctx,send,sessionId,click,tab,wait,evaluate,size,delay})=>{
     fs.writeFileSync('evidence/studio/'+name+'.png',Buffer.from(data,'base64'));
   };
   await wait("!!document.querySelector('#studio-art')?.dataset.viewport");
+  await wait("document.querySelector('#xs-stage .x-company-logo')?.naturalWidth>0");
   await shot('default');
   await click('[data-do=add]');
   const {root}=await send('DOM.getDocument',{},sessionId);
@@ -25,6 +26,9 @@ module.exports=async({ctx,send,sessionId,click,tab,wait,evaluate,size,delay})=>{
     await send('Input.dispatchMouseEvent',{type,x:coords.x+dx,y:coords.y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1},sessionId);
   }
   assert.ok(await evaluate("Number(document.querySelector('[data-field=x]').value)>25"));
+  await click('[data-select=logo]');
+  await click('#xs-library [data-use]');
+  await wait("document.querySelector('#xs-stage .x-company-logo')?.src.includes('/admin/studio/media/') && document.querySelector('#xs-stage .x-company-logo').naturalWidth>0");
   await click('[data-do=ornament]');
   await send('DOM.setFileInputFiles',{nodeId,files:[process.cwd()+'/frontend/assets/events/xmas/decorations/ornament-bell.png']},sessionId);
   await wait("document.querySelector('#xs-status').textContent.includes('256×256 px')");
@@ -38,6 +42,10 @@ module.exports=async({ctx,send,sessionId,click,tab,wait,evaluate,size,delay})=>{
   await shot('mobile');
   assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);
   await size(1366,768);
+  for(const mode of ['continuous','classic','mixed','pairs']){
+    await evaluate(`document.querySelector('#xs-rhythm').value='${mode}';document.querySelector('#xs-rhythm').dispatchEvent(new Event('change'))`);
+    await wait(`document.querySelector('#studio-effects')?.dataset.rhythm==='${mode}'`);
+  }
   await click('[data-do=draft]');
   await wait("document.querySelector('#xs-status')?.textContent.includes('รุ่น 1')");
   await ctx.db.update('festivals','fest_loy_krathong_v1',{activeEventId:'xmas-2027'});
@@ -51,9 +59,12 @@ module.exports=async({ctx,send,sessionId,click,tab,wait,evaluate,size,delay})=>{
     throw Error(expr+' '+await check('document.title'));
   };
   await until("!!document.querySelector('#x-scene')?.dataset.viewport");
+  await until("document.querySelector('#x-weather')?.dataset.rhythm==='mixed'");
   await check("window.startScene=document.querySelector('#x-scene');true");
   await click('[data-do=publish]');
+  await until("document.querySelector('#x-weather')?.dataset.rhythm==='pairs'");
   await until("!window.startScene?.isConnected && !!document.querySelector('#x-scene')?.dataset.viewport");
+  await until("document.querySelector('#x-stage .x-company-logo')?.src.includes('/scene-media/') && document.querySelector('#x-stage .x-company-logo').naturalWidth>0");
   const {data}=await send('Page.captureScreenshot',{format:'png'},visitor);
   fs.writeFileSync('evidence/studio/guest.png',Buffer.from(data,'base64'));
   await send('Page.bringToFront',{},sessionId);

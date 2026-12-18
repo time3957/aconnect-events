@@ -1,8 +1,8 @@
 import {mount} from './scene.js';
-import {backgrounds,catalog} from './assets.js';
+import {companyLogo,backgrounds,catalog} from './assets.js';
 
 const devices={desktop:[1366,768],tablet:[768,1024],mobile:[390,844]};
-const slots={desktop:'พื้นหลังแนวนอน',mobile:'พื้นหลังแนวตั้ง',tree:'ต้นคริสต์มาส',topper:'ดาวยอดต้น',gifts:'กล่องของขวัญ',snowman:'มนุษย์หิมะ',music:'เพลงประกอบ'};
+const slots={logo:'โลโก้บริษัท',desktop:'พื้นหลังแนวนอน',mobile:'พื้นหลังแนวตั้ง',tree:'ต้นคริสต์มาส',topper:'ดาวยอดต้น',gifts:'กล่องของขวัญ',snowman:'มนุษย์หิมะ',music:'เพลงประกอบ'};
 const builtin=new URL('../../assets/events/xmas/',import.meta.url);
 const fallback={...catalog,...backgrounds,music:'audio/christmas-music.mp3'};
 const uid=()=>'art_'+crypto.randomUUID();
@@ -13,7 +13,7 @@ const range=(key,label,value,min=0,max=100)=>`<label>${label} <output>${value}%<
 const toggle=(key,label,checked)=>`<label><input type="checkbox" data-field="${key}" ${checked?'checked':''}> ${label}</label>`;
 
 // The selected slot determines the useful resolution of a new library image.
-const limits={desktop:2560,mobile:1920,tree:2048,topper:512,gifts:1024,snowman:768,add:1024,ornament:256};
+const limits={avatar:512,logo:512,desktop:2560,mobile:1920,tree:2048,topper:512,gifts:1024,snowman:768,add:1024,ornament:256};
 export async function prepareImage(file,slot){
   if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('เลือกภาพ PNG, JPG หรือ WebP');
   const url=URL.createObjectURL(file);
@@ -57,16 +57,16 @@ export async function prepareImage(file,slot){
   }finally{URL.revokeObjectURL(url);}
 }
 
-export async function studio({root,signal,base,request,esc,season,dirty,choose}){
+export async function studio({root,signal,base,request,esc,season,dirty,choose,addOrnament=false}){
   const [data,templates]=await Promise.all([request('/studio'),request('/templates?type=ORNAMENT')]);
   if(signal.aborted)return;
   const scene=structuredClone(data.draft||data.published);
   scene.layers??=[];
   scene.ornaments??=[];
   const mediaUrl=(id,thumb=false)=>new URL(base+'/api/admin/studio/media/'+id+'?eventId=xmas-2027&season='+season+(thumb?'&size=thumb':''),location.origin).href;
-  const slotUrl=key=>scene[key]?mediaUrl(scene[key]):new URL((key==='music'?'':'preview/')+fallback[key],builtin).href;
+  const slotUrl=key=>scene[key]?mediaUrl(scene[key]):key==='logo'?companyLogo:new URL((key==='music'?'':'preview/')+fallback[key],builtin).href;
   const get=q=>root.querySelector(q);
-  let selected='desktop',device='desktop',count=10,renderer,view,changed=false,busy=false;
+  let selected=addOrnament?'ornament':'desktop',device='desktop',count=10,renderer,view,changed=false,busy=false;
   const selectedLayer=()=>scene.layers.find(l=>l.id===selected);
   const ornament=()=>scene.ornaments.find(o=>o.id===selected);
   const mark=()=>{changed=true;dirty(true);get('#xs-status').textContent='มีการแก้ไขที่ยังไม่บันทึก';};
@@ -79,7 +79,7 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
       ${button('copy','คัดลอกรอบนี้') }${season===data.active?'':button('activate','ใช้รอบนี้เป็นรอบหลัก')}
     </div>
     <div class="xs-row xs-actions"><span id="xs-status" role="status">${data.draft?'โหลดฉบับที่บันทึกไว้':'ใช้ฉากที่เผยแพร่'} · รุ่น ${data.revision}</span>
-      ${button('reset','คืนค่าที่เผยแพร่')}${button('draft','บันทึกแบบร่าง')}${button('publish','เผยแพร่ฉาก',true)}
+      ${button('reset','คืนค่าที่เผยแพร่')}${data.trash?button('defaults','คืนภาพและเสียงมาตรฐาน'):''}${button('draft','บันทึกแบบร่าง')}${button('publish','เผยแพร่ฉาก',true)}
     </div>
     <div class="xs-grid">
       <div class="xs-left">
@@ -98,11 +98,20 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
         <section id="xs-controls"></section>
         <details open><summary>คลังสื่อ Xmas</summary>
           <label class="xs-drop">วางไฟล์ที่นี่ หรือเลือก PNG, WebP, JPG, MP3 ไม่เกิน 20 MB · ย่อภาพตามช่องที่เลือกอัตโนมัติ (WebP ไม่เกิน 1 MiB)<input id="xs-upload" type="file" accept="image/png,image/jpeg,image/webp,audio/mpeg" multiple></label>
-          <input id="xs-search" type="search" placeholder="ค้นหาไฟล์" aria-label="ค้นหาไฟล์">
+          <p id="xs-budget"></p>
+          <select id="xs-filter" aria-label="กรองสื่อ"><option value="all">สื่อที่อัปโหลดทั้งหมด</option><option value="used">มีการอ้างอิง</option><option value="free">ไม่มีการอ้างอิง</option><option value="duplicate">ไฟล์ซ้ำ</option><option value="audio">เพลง</option></select>
+          <input id="xs-search"  type="search" placeholder="ค้นหาไฟล์" aria-label="ค้นหาไฟล์">
           <div id="xs-library"></div>
+          <details><summary>ถังขยะคลังสื่อ</summary><div id="xs-trash"></div></details>
         </details>
         <details><summary>เอฟเฟกต์และเสียง</summary>
           ${[['snow','หิมะ'],['fireworks','พลุ'],['sound','เสียง']].map(([key,name])=>`<label>${name}<select data-effect="${key}"><option value="">ตามการตั้งค่าเทศกาล</option><option value="true">เปิด</option><option value="false">ปิด</option></select></label>`).join('')}
+          ${data.supportsFireworkRhythm?`<label>จังหวะพลุอัตโนมัติ<select id="xs-rhythm">
+            <option value="mixed">สลับเดี่ยวและคู่ (แนะนำ)</option>
+            <option value="continuous">ไล่ต่อเนื่อง ทุก 1.35–1.65 วินาที</option>
+            <option value="pairs">ยิงคู่ ห่างกัน 0.28–0.42 วินาที</option>
+            <option value="classic">แบบเดิม ทุก 6 วินาที</option>
+          </select></label>`:''}
         </details>
       </aside>
     </div></section>`;
@@ -158,6 +167,8 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
     handles.replaceChildren();
     fit();
     const ids=[...scene.ornaments.filter(o=>o.enabled),...templates.templates.filter(o=>o.isActive)].map(o=>o.id);
+    const focus=ids.indexOf(selected);
+    if(focus>0)ids.unshift(...ids.splice(focus,1));
     const rows=ids.length?Array.from({length:count},(_,i)=>({id:'preview-'+i,templateId:ids[i%ids.length]})):[];
     try{
       const instance=await mount(stage,active.signal,{settings:options(),device,mediaUrl,preview:true,
@@ -170,15 +181,20 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
     }catch(e){if(!active.signal.aborted)get('#xs-hint').textContent='โหลดภาพตัวอย่างไม่สำเร็จ โปรดตรวจไฟล์';}
   }
   function library(){
+    get('#xs-budget').textContent=data.library.length+' ไฟล์ · '+size(data.library.reduce((n,f)=>n+f.size,0))+' หลังปรับขนาด';
+    get('#xs-trash').innerHTML=(data.trash||[]).map(f=>`<p>${esc(f.name)} · ${esc(f.deletedAt.slice(0,10))} <button type="button" class="x-btn" data-restore="${f.id}">กู้คืน</button></p>`).join('')||'ไม่มีไฟล์ในถังขยะ';
     const q=get('#xs-search').value.trim().toLowerCase();
-    get('#xs-library').innerHTML=data.library.filter(file=>file.name.toLowerCase().includes(q)).map(file=>`
+    const filter=get('#xs-filter').value;
+    get('#xs-library').innerHTML=data.library.filter(file=>file.name.toLowerCase().includes(q) &&
+      (filter==='all' || (filter==='used' && file.usage?.length) || (filter==='free' && !file.usage?.length) ||
+       (filter==='duplicate' && file.duplicate) || (filter==='audio' && file.audio))).map(file=>`
       <div><button type="button" data-use="${file.id}" title="${esc(file.name)}">
         ${file.audio?'♫ MP3':`<img loading="lazy" src="${mediaUrl(file.id,true)}" alt="">`}
-        <bdi>${esc(file.name)}</bdi><small>${file.audio?'':file.width+'×'+file.height+' · '}${size(file.size)}</small>
+        <bdi>${esc(file.name)}</bdi><small>${file.audio?'':file.width+'×'+file.height+' · '}${size(file.size)}<br>${esc(file.usage?.join(' · ')||'ยังไม่พบการอ้างอิง')}<br>${esc(file.date?.slice(0,10)||'')} ${esc(file.owner||'')}</small>
       </button><button data-remove="${file.id}" aria-label="ลบไฟล์ ${esc(file.name)}">×</button></div>`).join('')||'<p>ยังไม่มีไฟล์ที่ตรงกัน</p>';
   }
   function controls(){
-    get('.xs-slots').innerHTML=Object.entries(slots).map(([id,name])=>`<button data-select="${id}" aria-pressed="${selected===id}">${id==='music'?'♫':`<img src="${scene[id]?mediaUrl(scene[id],true):slotUrl(id)}" alt="">`}${name}</button>`).join('');
+    get('.xs-slots').innerHTML=Object.entries(slots).filter(([key])=>key!=='logo'||data.supportsCompanyLogo).map(([id,name])=>`<button data-select="${id}" aria-pressed="${selected===id}">${id==='music'?'♫':`<img src="${scene[id]?mediaUrl(scene[id],true):slotUrl(id)}" alt="">`}${name}</button>`).join('');
     get('#xs-layers').innerHTML=[...scene.layers,...scene.ornaments].map(item=>`<button data-select="${item.id}" aria-pressed="${selected===item.id}"><img src="${mediaUrl(item.asset,true)}" alt="">${item.desktop?'ฉาก':'ผู้เล่น'} · ${esc(item.name)}</button>`).join('');
     const layer=selectedLayer(),orn=ornament(),item=layer||orn;
     let html='';
@@ -189,7 +205,7 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
         html+=`<p>ตำแหน่งเฉพาะ ${device}</p>${toggle('locked','ล็อกตำแหน่ง',layer.locked)} ${toggle('hidden','ซ่อน',pos.hidden)} ${toggle('behind','หลังต้นไม้',layer.behind)}
           ${range('x','แนวนอน',pos.x)}${range('y','แนวตั้ง',pos.y)}${range('size','ขนาด',pos.size,2)}${range('opacity','ความทึบ',pos.opacity)}
           <div class="xs-row">${button('up','ไว้ด้านหน้า')}${button('down','ไว้ด้านหลัง')}${button('duplicate','ทำสำเนา')}${button('all','ใช้ทุกจอ')}${button('drop','นำออก')}</div>`;
-      }else html+=toggle('enabled','ให้ผู้เล่นเลือกได้',orn.enabled)+range('scale','ขนาด',orn.scale,50,150)+'<p>ปิดใช้งานเพื่อเก็บรูปเดิมของผู้เล่นไว้</p>'+button('drop','นำออก');
+      }else html+=toggle('enabled','ให้ผู้เล่นเลือกได้',orn.enabled)+range('scale','ขนาด',orn.scale,50,150)+'<p>ปิดใช้งานเพื่อเก็บรูปเดิมของผู้เล่นไว้</p>'+button('drop','ลบของแขวน');
     }else if(slots[selected]){
       html=`<h3>${slots[selected]}</h3>`;
       if(selected==='music')html+=`<audio controls preload="none" src="${slotUrl(selected)}"></audio>`;
@@ -203,8 +219,18 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
       }
       html+=button('default','ใช้ค่าเริ่มต้น');
     }
+    if(selected==='ornament'){
+      html+=`<h3>เพิ่มของแขวนต้นไม้</h3>
+        <p>เลือกรูปจากเครื่องหรือคลังด้านล่าง จากนั้นตั้งชื่อและปรับขนาด</p>
+        <label class="x-btn x-primary">เลือกรูปของแขวน<input type="file" accept="image/png,image/webp,image/jpeg" id="xs-ornament-file" hidden multiple></label>`;
+    }
+    if(orn)html=`<img class="x-art" src="${mediaUrl(orn.asset,true)}" alt="ตัวอย่างของแขวน">`+html;
     html+=`<p class="xs-target">${selected==='add'?'เพิ่มของตกแต่งฉาก':selected==='ornament'?'เพิ่มเครื่องประดับให้ผู้เล่นเลือก':'เปลี่ยน'+(selected==='music'?'เพลง':'ภาพ')} · เลือกจากคลังหรืออัปโหลดด้านล่าง</p>`;
     get('#xs-controls').innerHTML=html;
+    if(selected==='ornament')get('#xs-ornament-file').onchange=e=>{
+      const files=[...e.target.files];e.target.value='';
+      if(files.length)perform(()=>upload(files));
+    };
     if(layer?.locked)get('#xs-controls').querySelectorAll('input[type=range]').forEach(el=>el.disabled=true);
   }
   function select(id){
@@ -225,6 +251,10 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
       if(layer)Object.assign(record,{desktop:{...pos},tablet:{...pos},mobile:{...pos},locked:false,behind:false});
       else Object.assign(record,{enabled:true,scale:100});
       list.push(record);selected=record.id;
+    }else if(ornament() && item.asset!==file.id && data.published.ornaments?.some(o=>o.id===item.id)){
+      // Preserve the published ID for existing wishes.
+      item.id=selected=uid();
+      item.asset=file.id;
     }else if(item)item.asset=file.id;
     else scene[selected]=file.id;
     mark();controls();preview();
@@ -250,7 +280,7 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
         const result=await post('upload',{chunk,id,offset,final:end===file.size,name:source.name,audio});
         offset=end;id=result.id;
         if(result.item){
-          data.library.unshift(result.item);get('#xs-search').value='';library();
+          data.library.unshift(result.item);get('#xs-filter').value='all';get('#xs-search').value='';library();
           if(files.length===1 || ['add','ornament'].includes(target)){selected=target;apply(result.item);}
           get('#xs-status').textContent='บันทึกในคลังแล้ว · '+(audio?size(file.size):
             size(source.size)+' → '+size(result.item.size)+' · '+result.item.width+'×'+result.item.height+' px')+
@@ -276,8 +306,12 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
       if(!confirmLeave()||!confirm('เปลี่ยนรอบหลักของ Xmas เป็นปี '+season.slice(-4)+'? หาก Xmas กำลังเผยแพร่ ทุกคนจะเห็นรอบนี้ทันที'))return;
       await post(action,{previous:data.active});return choose(season,true);
     }
+    if(action==='defaults'){
+      if(!confirm('คืนภาพ โลโก้ เพลง ของแขวน และ Avatar มาตรฐานของรอบ '+season.slice(-4)+' ทันที? แบบร่างจะถูกแทนที่ ภาพเดิมของผู้เล่นจะใช้ภาพสำรอง และ Avatar ที่เพิ่มเองจะอยู่ในถังขยะ'))return;
+      await post('defaults');return choose(season);
+    }
     if(action==='draft'||action==='publish'||action.startsWith('rollback-')){
-      if(action!=='draft'&&!confirm(action==='publish'?'เผยแพร่ฉากนี้ในรอบที่เลือกทันที?':'ย้อนฉากและแทนที่แบบร่างในรอบนี้ทันที?'))return;
+      if(action!=='draft'&&!confirm(action==='publish'?'เผยแพร่ทั้งฉากในรอบนี้ รวมของแขวนและการแก้ไขอื่นในแบบร่างทันที?':'ย้อนฉากและแทนที่แบบร่างในรอบนี้ทันที?'))return;
       if(action.startsWith('rollback-'))await post('rollback',{version:Number(action.split('-')[1])});
       else await post(action,{scene});
       return choose(season);
@@ -294,6 +328,7 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
       delete scene[selected];delete scene[selected+'Focus'];delete scene[selected+'Zoom'];
       if(selected==='tree'){delete scene.treeScale;delete scene.treePosition;}
     }else if(action==='drop'){
+      if(!layer && !confirm('ลบของแขวน “'+ornament().name+'” จากแบบร่างหรือไม่? เมื่อเผยแพร่ ระบบจะเก็บรูปที่มีคำอวยพรใช้อยู่และปิดไม่ให้เลือกใหม่'))return;
       const list=layer?scene.layers:scene.ornaments;
       list.splice(list.indexOf(layer||ornament()),1);selected='desktop';
     }else if(layer){
@@ -317,9 +352,14 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
     if(id)return select(id);
     if(action)return perform(()=>run(action));
     if(use)return perform(()=>apply(data.library.find(f=>f.id===use)));
-    if(remove && confirm('ลบไฟล์นี้ออกจากคลังถาวร?'))perform(async()=>{
+    if(b.dataset.restore)return perform(async()=>{
+      const result=await post('restore',{id:b.dataset.restore});
+      const file=result.library.find(f=>f.id===b.dataset.restore);
+      data.library.unshift(file);data.trash=data.trash.filter(f=>f.id!==file.id);library();
+    });
+    if(remove && confirm(data.trash?'ย้ายไฟล์นี้ไปถังขยะ?':'ลบไฟล์นี้ออกจากคลังถาวร?'))perform(async()=>{
       if(JSON.stringify(scene).includes(remove))throw Error('ไฟล์นี้ยังใช้ในตัวอย่าง');
-      await post('remove',{id:remove});data.library=data.library.filter(f=>f.id!==remove);library();
+      const result=await post('remove',{id:remove});data.trash=result.trash;data.library=data.library.filter(f=>f.id!==remove);library();
     });
   };
   get('#xs-controls').oninput=e=>{
@@ -340,12 +380,21 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
   get('#xs-device').onchange=e=>{device=e.target.value;controls();preview();};
   get('#xs-count').onchange=e=>{count=Number(e.target.value);preview();};
   get('#xs-season').onchange=e=>{if(confirmLeave())choose(e.target.value);else e.target.value=season;};
+  get('#xs-filter').onchange=library;
   get('#xs-search').oninput=library;
   get('#xs-upload').onchange=e=>perform(async()=>{const files=[...e.target.files];e.target.value='';await upload(files);});
   const drop=get('.xs-drop');
   drop.ondragover=e=>e.preventDefault();
   drop.ondrop=e=>{e.preventDefault();const files=[...e.dataTransfer.files];if(files.length)perform(()=>upload(files));};
   function syncEffects(){
+    const rhythm=get('#xs-rhythm');
+    if(rhythm){
+      rhythm.value=scene.fireworkRhythm||'mixed';
+      rhythm.onchange=()=>{
+        scene.fireworkRhythm=rhythm.value;
+        mark();view?.update(options());
+      };
+    }
     root.querySelectorAll('[data-effect]').forEach(el=>{
       const key=el.dataset.effect;
       el.value=String(scene[key]??'');
@@ -355,5 +404,7 @@ export async function studio({root,signal,base,request,esc,season,dirty,choose})
       };
     });
   }
-  syncEffects();controls();library();await preview();
+  syncEffects();controls();library();
+  if(addOrnament)get('#xs-controls').scrollIntoView({block:'center'});
+  await preview();
 }

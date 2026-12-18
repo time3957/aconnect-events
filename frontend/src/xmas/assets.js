@@ -1,3 +1,5 @@
+export const companyLogo = new URL('../../assets/events/xmas/aconnect-logo.png', import.meta.url).href;
+
 // Paths are relative to assets/events/xmas/. Keys identify rendering slots.
 export const backgrounds = {
   mobile:'backgrounds/christmas-village-mobile.webp',

@@ -1,7 +1,64 @@
 import { mount } from './scene.js';
 import { openCreator } from './creator.js';
-import { setSceneArtwork, avatarUrl, decorationUrl, setAvatarCatalog, souvenir } from './souvenir.js';
+import { fallbackImage, setSceneArtwork, avatarUrl, decorationUrl, setAvatarCatalog, souvenir } from './souvenir.js';
 import { winterAudio } from './audio.js';
+
+// Use only the public live feed. Keep the viewer's preference across visits.
+function wishTicker(parent,signal) {
+  const key='xmas.wishTicker';
+  let enabled=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try {
+    const saved=localStorage.getItem(key);
+    if(saved!==null)enabled=saved==='on';
+  } catch {}
+  const button=document.createElement('button');
+  button.id='winter-ticker';
+  button.type='button';
+  button.innerHTML='<span aria-hidden="true"><bdi></bdi></span><strong></strong>';
+  const track=button.querySelector('bdi'),label=button.querySelector('strong');
+  parent.append(button);
+  let rows=[],current,animation;
+  function show(row) {
+    animation?.cancel();
+    animation=null;
+    current=enabled?row:null;
+    button.hidden=!rows.length;
+    button.setAttribute('aria-pressed',String(enabled));
+    button.setAttribute('aria-label','ข้อความวิ่งคำอวยพร');
+    label.textContent=enabled?'ปิด ×':'เปิดคำอวยพรวิ่ง';
+    track.textContent=current?current.wishText+'  ·  '+current.nickname:'';
+    if(!current)return;
+    const distance=track.offsetWidth+track.parentElement.clientWidth;
+    animation=track.animate([{transform:'translateX('+track.parentElement.clientWidth+'px)'},{transform:'translateX(-100%)'}],
+      {duration:Math.max(6000,distance*20),fill:'both'});
+    animation.onfinish=()=>{
+      if(signal.aborted || !current)return;
+      const index=rows.findIndex(item=>item.id===current.id);
+      show(rows[(index+1)%rows.length]);
+    };
+    if(document.hidden)animation.pause();
+  }
+  function update(items) {
+    rows=items.filter(item=>item.moderationStatus==='APPROVED' && item.visibility!=='PRIVATE' && item.wishText).slice(0,18);
+    const match=rows.find(item=>item.id===current?.id);
+    if(!match || match.wishText!==current.wishText || match.nickname!==current.nickname)show(match||rows[0]);
+  }
+  button.onclick=()=>{
+    enabled=!enabled;
+    try { localStorage.setItem(key,enabled?'on':'off'); } catch {}
+    show(rows[0]);
+  };
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)animation?.pause();
+    else animation?.play();
+  },{signal});
+  signal.addEventListener('abort',()=>{
+    animation?.cancel();
+    button.remove();
+  },{once:true});
+  show();
+  return {update,remove:id=>update(rows.filter(item=>item.id!==id))};
+}
 
 export async function start({stage,signal,api,base,notice}) {
   const get=id=>document.getElementById('winter-'+id);
@@ -64,7 +121,7 @@ export async function start({stage,signal,api,base,notice}) {
     if (data.festival.eventId!=='xmas-2027') throw Error('ข้อมูลกิจกรรมไม่ถูกต้อง');
     ({festival,accessGranted}=data);
     const settings=festival.settings;
-    setAvatarCatalog(settings.avatars);
+    setAvatarCatalog([...settings.avatars,...(settings.retainedAvatars||[])]);
     setSceneArtwork(settings.scene,mediaUrl);
     audio.update(settings.soundEnabled,settings.scene?.music?mediaUrl(settings.scene.music):null);
     if(renderer && sceneKey!==JSON.stringify(settings.scene))await drawScene();
@@ -127,6 +184,8 @@ export async function start({stage,signal,api,base,notice}) {
       '<div class="winter-pair"><img alt=""><img alt=""></div><strong></strong><blockquote></blockquote><time></time><p></p><code></code>');
     selected=row.id;
     const find=q=>dialog.querySelector(q);
+    find('img').onerror=e=>fallbackImage(e.target);
+    if(find('img+img'))find('img+img').onerror=e=>fallbackImage(e.target,true);
     find('img').src=avatarUrl(row,base);
     if(fire)find('img+img').remove();
     else find('img+img').src=decorationUrl(row.templateId);
@@ -147,6 +206,7 @@ export async function start({stage,signal,api,base,notice}) {
         if (!confirm('ยืนยันลบคำอวยพรนี้หรือไม่')) return;
         await api('/me/releases/'+encodeURIComponent(row.id),{method:'DELETE',jsonBody:{type:row.type}});
         scene.remove(row.id);
+        ticker.remove(row.id);
         owned.delete(row.id);
         refreshRecent();
         dialog.close();
@@ -175,6 +235,7 @@ export async function start({stage,signal,api,base,notice}) {
   sheet.innerHTML='<header><h2 id="winter-list-title">ผู้ร่วมกิจกรรมล่าสุด</h2><button aria-label="ปิด">×</button></header><div></div>';
   const strip=sheet.lastElementChild;
   create.parentElement.append(recent,sheet);
+  const ticker=wishTicker(create.parentElement,signal);
   let cycle,currentId;
   function showParticipant(item){
     recent.hidden=!item;
@@ -221,6 +282,7 @@ export async function start({stage,signal,api,base,notice}) {
     recent.remove();
   },{once:true});
   function renderRecent(rows){
+    ticker.update(rows);
     const first=strip.firstElementChild?.dataset.id;
     const buttons=rows.slice(0,18).map(row=>{
       const fire=row.type==='FIREWORK';
@@ -360,6 +422,7 @@ export async function start({stage,signal,api,base,notice}) {
       // A delayed live response must not restore a newly hidden ornament.
       fetching?.delete(data.releaseId);
       pending.delete(data.releaseId);
+      ticker.remove(data.releaseId);
       scene.remove(data.releaseId);
       for(const button of [...strip.children])if(button.dataset.id===data.releaseId)button.remove();
       if(currentId===data.releaseId)showParticipant(strip.firstElementChild);
@@ -382,6 +445,7 @@ export async function start({stage,signal,api,base,notice}) {
       const batch=await api('/realtime/poll?since='+since);
       if (batch.festivalId!==festival.id) return;
       if (batch.epoch!==epoch) {
+        ticker.update([]);
         epoch=batch.epoch;
         seen.clear();
         dialog.close();
