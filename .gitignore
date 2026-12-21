@@ -16,10 +16,12 @@ node_modules/
 /scene-optimized/
 /docs/verification/
 .superpowers/
+# Local agent guidance, root instructions and project references are versioned so
+# maintainers can recover project context and operational guidance after a host loss.
+# Keep their normal Git status visible for review and commit. Exclude transient evidence,
+# generated screenshots, archives and secret files in the rules above.
 __pycache__/
 *.py[cod]
 *.zip
 *.pem
 *.key
-
-/docs/ENVIRONMENT.md
