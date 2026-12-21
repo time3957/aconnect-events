@@ -23,6 +23,8 @@
 - Inspect environment, configuration, security, data impact, and rollback options before consequential work. Never assume ports, credentials, services, or deployment paths.
 - Run relevant checks for implementation changes and report exact results and limits. Do not claim unverified behavior.
 - Record environment facts as `VERIFIED`; label intentions `PLANNED` and unknowns `NOT VERIFIED`. Never record credentials in docs.
+- Maintain a concise, current work summary in the relevant project progress or handoff document. At the end of each workday or completed task, update the existing summary instead of appending a full transcript. Keep only the latest useful state, while preserving decisions and their reasons, what was added or removed, current behavior and intent, errors or bugs found and how they were handled, verification evidence and remaining blockers. A new maintainer should be able to understand what exists, why it exists, what changed, and what to check next. Link stable references for detailed design or recovery instructions. Remove stale status claims when superseded and label current facts accurately. Do not record secrets or personal data.
+- Before closing work, review the relevant progress/handoff note and condense it to the latest state. Keep historical details only when they explain a still-relevant decision, rollback, or unresolved issue. Do not create a new dated log for every small change unless the existing handoff format requires it.
 - Communicate and summarize in Thai; keep code, identifiers, and technical terms in their original form.
 
 ## Operational limits
